@@ -1,0 +1,10 @@
+.venv/
+.DS_Store
+__pycache__/
+runs/
+*.pt
+*.h5
+*.hdf5
+*.pickle.gz
+*.npz
+google-fonts.zip

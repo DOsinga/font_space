@@ -1,0 +1,191 @@
+<section id="font-decoder-test" aria-label="Font decoder comparison">
+  <style>
+    #font-decoder-test {display:grid; gap:.9rem; color:var(--foreground)}
+    #font-decoder-test canvas {display:block; width:100%; height:auto}
+    #font-decoder-test .value {display:flex; justify-content:space-between; gap:.75rem}
+  </style>
+  <h2>Spatial decoder</h2>
+  <div class="viz-row" role="group" aria-label="Starting font">
+    <button class="btn" type="button" aria-pressed="true" value="Serif">Serif</button>
+    <button class="btn" type="button" aria-pressed="false" value="Sans">Sans</button>
+    <button class="btn" type="button" aria-pressed="false" value="Italic">Italic</button>
+    <button class="btn" type="button" aria-pressed="false" value="Mean">Mean</button>
+  </div>
+  <canvas width="720" height="168" role="img" aria-label="Generated type specimen showing Hamburgefontsiv, OQ, Ag, jq and 27"></canvas>
+  <div class="viz-controls" role="group" aria-label="Font style">
+    <label class="form-label">
+      <span class="value">Weight <output class="tabular-nums" for="sp-weight">0.00</output></span>
+      <input id="sp-weight" class="form-range" type="range" min="-1.7" max="1.7" step=".05" value="0">
+    </label>
+    <label class="form-label">
+      <span class="value">Width <output class="tabular-nums" for="sp-width">0.00</output></span>
+      <input id="sp-width" class="form-range" type="range" min="-1.7" max="1.7" step=".05" value="0">
+    </label>
+    <label class="form-label">
+      <span class="value">Slant <output class="tabular-nums" for="sp-slant">0.00</output></span>
+      <input id="sp-slant" class="form-range" type="range" min="-1.7" max="1.7" step=".05" value="0">
+    </label>
+    <label class="form-label">
+      <span class="value">Contrast <output class="tabular-nums" for="sp-contrast">1.50×</output></span>
+      <input id="sp-contrast" class="form-range" type="range" min="1" max="2.5" step=".05" value="1.5">
+    </label>
+  </div>
+  <span class="sr-only" aria-live="polite"></span>
+  <script type="module">
+    function makeDecoder(model) {
+  function unpack(data, Type) {
+    return new Type(Uint8Array.from(atob(data), c => c.charCodeAt(0)).buffer);
+  }
+  const layers = model.layers.map(({w,b,s}) => {
+    const weights = unpack(w, Int8Array), bias = unpack(b, Float32Array), scale = unpack(s, Float32Array);
+    const stride = weights.length / scale.length;
+    return {w:Float32Array.from(weights, (v, i) => v * scale[Math.floor(i/stride)]), b:bias};
+  });
+  const a = new Float32Array(256), b = new Float32Array(256), c = new Float32Array(2048);
+  const x = new Float32Array(10*10*32), y = new Float32Array(18*18*24), z = new Float32Array(34*34*16);
+  function dense({w,b}, input, output) {
+    let k=0;
+    for (let i=0; i<b.length; i++) {
+      let v=b[i];
+      for (let j=0; j<input.length; j++) v+=w[k++]*input[j];
+      output[i]=v/(1+Math.exp(-v));
+    }
+  }
+  function expand({w,b}, input, output, size, channels, last=false) {
+    const stride=(size+2)*channels, row=3*channels;
+    const outChannels=b.length/4, width=2*size+(last?0:2);
+    for (let iy=0; iy<size; iy++) for (let ix=0; ix<size; ix++) {
+      const start=iy*stride+ix*channels;
+      const base=last ? 2*(iy*width+ix) : (2*iy+1)*width+2*ix+1;
+      let k=0;
+      for (let f=0; f<b.length; f++) {
+        let v=b[f];
+        for (let j=start; j<=start+2*stride; j+=stride) {
+          const end=j+row;
+          for (let p=j; p<end; p+=4) {
+            v+=input[p]*w[k]+input[p+1]*w[k+1]+input[p+2]*w[k+2]+input[p+3]*w[k+3];
+            k+=4;
+          }
+        }
+        const pixel=base+((f&2)?width:0)+(f&1);
+        output[pixel*outChannels+(f>>2)]=last?v:v/(1+Math.exp(-v));
+      }
+    }
+  }
+  return function predict(style, letter) {
+    const input=new Float32Array(102);
+    input.set(style);
+    input[40+model.chars.indexOf(letter)]=1;
+    dense(layers[0],input,a);
+    dense(layers[1],a,b);
+    dense(layers[2],b,c);
+    for (let i=0; i<64; i++) {
+      const offset=(((i>>3)+1)*10+(i&7)+1)*32;
+      for (let ch=0; ch<32; ch++) x[offset+ch]=c[ch*64+i];
+    }
+    const result=new Float32Array(4096);
+    expand(layers[3],x,y,8,32);
+    expand(layers[4],y,z,16,24);
+    expand(layers[5],z,result,32,16,true);
+    return result;
+  };
+}
+
+    const data = /* PAYLOAD */ null;
+    const root = document.getElementById("font-decoder-test");
+    const canvas = root.querySelector("canvas");
+    const context = canvas.getContext("2d");
+    const sliders = [...root.querySelectorAll("input")];
+    const outputs = [...root.querySelectorAll("output")];
+    const faces = [...root.querySelectorAll("button")];
+    const predict = makeDecoder(data);
+    const lines = ["Hamburgefontsiv", "OQ Ag jq 27"];
+    const tile = document.createElement("canvas");
+    tile.width = tile.height = 64;
+    const ink = tile.getContext("2d");
+    const pixels = ink.createImageData(64,64);
+    const glyphs = new Map();
+    let active = "Serif", lastKey = "", frame;
+
+    function render() {
+      const [weight,width,slant,contrast] = sliders.map(s => s.valueAsNumber);
+      const key = [active,weight,width,slant].join(",");
+      if (key !== lastKey) {
+        const [dw,dx,ds] = data.dirs;
+        const style = data.centers[active].map((x,i) => x + weight*dw[i] + width*dx[i] + slant*ds[i]);
+        for (const char of new Set(lines.join("").replaceAll(" ", ""))) {
+          const logits = predict(style,char);
+          let left = 64, right = -1;
+          for (let i=0; i<4096; i++) {
+            if (logits[i] < -1.05) continue;
+            left = Math.min(left,i%64);
+            right = Math.max(right,i%64);
+          }
+          glyphs.set(char,{logits,left:right<0?20:left,advance:right<0?28:right-left+6});
+        }
+        lastKey = key;
+      }
+      const px = Math.max(1,window.devicePixelRatio || 1);
+      const w = Math.max(1,Math.round(canvas.clientWidth*px));
+      const row = Math.max(1,Math.round(Math.min(w*.14,90*px)));
+      if (canvas.width !== w || canvas.height !== 2*row) {
+        canvas.width = w;
+        canvas.height = 2*row;
+      }
+      context.clearRect(0,0,w,2*row);
+      const color = getComputedStyle(root).color;
+      lines.forEach((text,line) => {
+        const chars = Array.from(text, c => c === " " ? {advance:18} : glyphs.get(c));
+        const length = chars.reduce((total,g) => total+g.advance,0);
+        const scale = Math.min(row/66,w/(length+16));
+        let x = (w-length*scale)/2;
+        for (const g of chars) {
+          if (g.logits) {
+            for (let i=0; i<4096; i++) pixels.data[i*4+3]=255/(1+Math.exp(-contrast*g.logits[i]));
+            ink.putImageData(pixels,0,0);
+            ink.globalCompositeOperation="source-in";
+            ink.fillStyle=color;
+            ink.fillRect(0,0,64,64);
+            ink.globalCompositeOperation="source-over";
+            context.drawImage(tile,x+(2-g.left)*scale,(line+.5)*row-32*scale,64*scale,64*scale);
+          }
+          x += g.advance*scale;
+        }
+      });
+    }
+
+    function refresh() {
+      faces.forEach(b => b.setAttribute("aria-pressed",String(active === b.value)));
+      sliders.forEach((s,i) => outputs[i].value = s.valueAsNumber.toFixed(2) + (i===3?"×":""));
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(render);
+    }
+    function save() {
+      const values = sliders.map(s=>s.valueAsNumber);
+      root.querySelector("[aria-live]").textContent = active + ", weight " + values[0] + ", width " + values[1] + ", slant " + values[2] + ", contrast " + values[3];
+      window.openai?.setWidgetState?.({modelContent:{startingFont:active, values}})?.catch(()=>{});
+    }
+    function restore(state) {
+      const saved = state?.modelContent;
+      active = faces.some(b=>b.value===saved?.startingFont) ? saved.startingFont : "Serif";
+      sliders.forEach((s,i) => {
+        const x = saved?.values?.[i];
+        const value = Number.isFinite(x) ? Math.min(+s.max,Math.max(+s.min,x)) : +s.defaultValue;
+        if (s.valueAsNumber !== value) s.valueAsNumber = value;
+      });
+      refresh();
+    }
+    faces.forEach(b => b.addEventListener("click", () => {active=b.value; refresh(); save();}));
+    sliders.forEach(s => {
+      s.addEventListener("input",refresh);
+      s.addEventListener("change",save);
+    });
+    window.addEventListener("openai:set_globals",({detail})=>{
+      if (detail?.globals && "widgetState" in detail.globals) restore(detail.globals.widgetState);
+    });
+    new ResizeObserver(refresh).observe(canvas);
+    new MutationObserver(refresh).observe(document.documentElement,{attributes:true});
+    matchMedia("(prefers-color-scheme: dark)").addEventListener("change",refresh);
+    restore(window.openai?.widgetState);
+  </script>
+</section>

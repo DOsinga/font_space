@@ -1,0 +1,164 @@
+<section id="learned-font-space" aria-labelledby="learned-font-title">
+  <style>
+    #learned-font-space { color: var(--foreground); display: grid; gap: .75rem; }
+    #learned-font-space .specimen { display: block; width: 100%; height: auto; }
+    #learned-font-space .font-axis-label { display: flex; justify-content: space-between; gap: 1rem; }
+  </style>
+  <h2 id="learned-font-title">Explore the learned font space</h2>
+  <div class="viz-controls" role="group" aria-label="Font style">
+    <label class="form-label">
+      <span class="font-axis-label">Weight <output class="tabular-nums" for="font-weight-slider">0.00</output></span>
+      <input id="font-weight-slider" class="form-range" type="range" min="-1.7" max="1.7" step=".05" value="0">
+    </label>
+    <label class="form-label">
+      <span class="font-axis-label">Width <output class="tabular-nums" for="font-width-slider">0.00</output></span>
+      <input id="font-width-slider" class="form-range" type="range" min="-1.7" max="1.7" step=".05" value="0">
+    </label>
+    <label class="form-label">
+      <span class="font-axis-label">Slant <output class="tabular-nums" for="font-slant-slider">0.00</output></span>
+      <input id="font-slant-slider" class="form-range" type="range" min="-1.7" max="1.7" step=".05" value="0">
+    </label>
+  </div>
+  <div class="card">
+    <canvas class="specimen" width="900" height="152" role="img" aria-label="Generated type specimen: Hamburgefontsiv. Aa Gg Qq Rr 0123456789."></canvas>
+  </div>
+  <div class="sr-only" aria-live="polite"></div>
+  <script type="module">
+    const data = /* FONT_DATA */ null;
+    const root = document.getElementById("learned-font-space");
+    const canvas = root.querySelector("canvas");
+    const context = canvas.getContext("2d");
+    const controls = Array.from(root.querySelectorAll("input"));
+    const outputs = Array.from(root.querySelectorAll("output"));
+    const live = root.querySelector("[aria-live]");
+    const firstLine = "Hamburgefontsiv";
+    const secondLine = "Aa Gg Qq Rr 0123456789";
+    const alphabet = Array.from(new Set(firstLine + secondLine)).filter(char => char !== " ");
+
+    function unpack(value, Type) {
+      return new Type(Uint8Array.from(atob(value), char => char.charCodeAt(0)).buffer);
+    }
+
+    const layers = data.layers.map(layer => ({
+      size: layer.size,
+      weights: unpack(layer.weights, Int8Array),
+      scale: unpack(layer.scale, Float32Array),
+      bias: unpack(layer.bias, Float32Array),
+    }));
+    const hidden = new Float32Array(layers[0].size);
+    const hidden2 = new Float32Array(layers[1].size);
+    const logits = new Float32Array(layers[2].size);
+    const glyphs = new Map(alphabet.map(char => {
+      const tile = document.createElement("canvas");
+      tile.width = tile.height = 64;
+      return [char, { tile, context: tile.getContext("2d"), left: 0, width: 64 }];
+    }));
+
+    function sigmoid(x) {
+      return 1 / (1 + Math.exp(-x));
+    }
+
+    function dense(layer, input, output, activate) {
+      for (let row = 0, offset = 0; row < output.length; row++, offset += input.length) {
+        let sum = 0;
+        for (let j = 0; j < input.length; j++) sum += input[j] * layer.weights[offset + j];
+        const x = layer.bias[row] + layer.scale[row] * sum;
+        output[row] = activate ? x * sigmoid(x) : x;
+      }
+    }
+
+    function decode(style) {
+      const ink = getComputedStyle(root).color;
+      const first = layers[0];
+      const stride = style.length + data.chars.length;
+      const partial = first.bias.map((bias, row) => {
+        let sum = 0;
+        for (let j = 0; j < style.length; j++) sum += style[j] * first.weights[row * stride + j];
+        return bias + first.scale[row] * sum;
+      });
+
+      for (const [char, glyph] of glyphs) {
+        const index = style.length + data.chars.indexOf(char);
+        for (let row = 0; row < hidden.length; row++) {
+          const x = partial[row] + first.scale[row] * first.weights[row * stride + index];
+          hidden[row] = x * sigmoid(x);
+        }
+        dense(layers[1], hidden, hidden2, true);
+        dense(layers[2], hidden2, logits, false);
+
+        const ctx = glyph.context;
+        const pixels = ctx.createImageData(64, 64);
+        let left = 64, right = 0;
+        for (let i = 0; i < logits.length; i++) {
+          const alpha = sigmoid(logits[i]);
+          pixels.data[i * 4 + 3] = 255 * alpha;
+          if (alpha >= 0.26) {
+            const x = i % 64;
+            left = Math.min(left, x);
+            right = Math.max(right, x);
+          }
+        }
+        glyph.left = Math.max(0, left - 1);
+        glyph.width = left > right ? 24 : Math.min(64 - glyph.left, right - left + 3);
+        if (left > right) glyph.left = 20;
+        ctx.putImageData(pixels, 0, 0);
+        ctx.globalCompositeOperation = "source-in";
+        ctx.fillStyle = ink;
+        ctx.fillRect(0, 0, 64, 64);
+        ctx.globalCompositeOperation = "source-over";
+      }
+    }
+
+    function draw(text, y, maxScale) {
+      const widths = Array.from(text, char => char === " " ? 19 : glyphs.get(char).width + 4);
+      const width = widths.reduce((total, charWidth) => total + charWidth, 0);
+      const scale = Math.min(maxScale, (canvas.width - 30) / width);
+      let x = (canvas.width - width * scale) / 2;
+      Array.from(text).forEach((char, index) => {
+        if (char !== " ") {
+          const glyph = glyphs.get(char);
+          context.drawImage(glyph.tile, glyph.left, 0, glyph.width, 64,
+                            x, y, glyph.width * scale, 64 * scale);
+        }
+        x += widths[index] * scale;
+      });
+    }
+
+    let frame = 0;
+    function render() {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const values = controls.map(input => input.valueAsNumber);
+        const style = data.center.map((value, i) =>
+          values.reduce((sum, axis, j) => sum + axis * data.directions[j][i], value));
+        decode(style);
+        context.clearRect(0, 0, canvas.width, canvas.height);
+        draw(firstLine, 0, 1.65);
+        draw(secondLine, 96, 0.85);
+      });
+      controls.forEach((input, i) => { outputs[i].value = input.valueAsNumber.toFixed(2); });
+    }
+
+    function restore(state) {
+      const values = state?.modelContent?.fontStyle;
+      controls.forEach((input, i) => {
+        const value = Number.isFinite(values?.[i]) ? Math.max(-1.7, Math.min(1.7, values[i])) : 0;
+        if (input.valueAsNumber !== value) input.valueAsNumber = value;
+      });
+      render();
+    }
+
+    controls.forEach(input => {
+      input.addEventListener("input", render);
+      input.addEventListener("change", () => {
+        const fontStyle = controls.map(control => control.valueAsNumber);
+        live.textContent = `Weight ${fontStyle[0]}, width ${fontStyle[1]}, slant ${fontStyle[2]}`;
+        window.openai?.setWidgetState?.({ modelContent: { fontStyle } })?.catch(() => {});
+      });
+    });
+    window.addEventListener("openai:set_globals", ({detail}) => restore(detail?.globals?.widgetState));
+    new MutationObserver(render).observe(document.documentElement, { attributes: true });
+    matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+    restore(window.openai?.widgetState);
+  </script>
+</section>
