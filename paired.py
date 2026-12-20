@@ -10,6 +10,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
+from distance import distance_fields
 from embed import load_font_data
 from prepare import CHARS
 from train import select_device
@@ -19,6 +20,7 @@ from train_spatial import decoder, evaluate
 
 PAIRS = ("OQ", "PR", "FE", "CG")
 VARIANTS = ("control", "pairs", "film", "both")
+DISTANCE_VARIANTS = ("sdf", "sdf-pairs")
 
 
 class GlyphDecoder(nn.Module):
@@ -84,7 +86,16 @@ def difference_loss(p, target, n):
     return ((predicted - actual).square().sum(1) / (area + 16)).mean()
 
 
-def train(args, name, source, glyphs, split, device):
+def distance_loss(logits, field):
+    target = (field.float() - 127.5) * (8 / 255)
+    predicted = logits * .5
+    # A saturated field only gives a lower bound on distance from the contour.
+    beyond = ((field == 0) & (predicted < -4)) | ((field == 255) & (predicted > 4))
+    error = F.smooth_l1_loss(predicted, target, reduction="none", beta=.5)
+    return (error.masked_fill(beyond, 0) * (1 - .225 * target.abs())).mean()
+
+
+def train(args, name, source, glyphs, split, device, fields=None):
     output = args.run / name
     output.mkdir(parents=True, exist_ok=True)
     latest = output / "latest.pt"
@@ -92,7 +103,7 @@ def train(args, name, source, glyphs, split, device):
     alphabet = torch.eye(62, device=device)
     styles = nn.Embedding.from_pretrained(source["styles"].clone(), freeze=False).to(device)
     net = GlyphDecoder(source, film=name in ("film", "both")).to(device)
-    weight = 0.05 if name in ("pairs", "both") else 0
+    weight = 0.05 if name in ("pairs", "both", "sdf-pairs") else 0
     optimizer = torch.optim.AdamW([*styles.parameters(), *net.parameters()], lr=0.00035)
     steps = math.ceil((len(singles) + 2 * len(pairs)) / BATCH)
     schedule = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, steps * args.epochs, eta_min=0.00005)
@@ -116,17 +127,25 @@ def train(args, name, source, glyphs, split, device):
         plan, n = batches(pairs, singles, 900 + epoch)
         losses = []
         for step, ids in enumerate(plan, 1):
-            t = glyphs.index_select(0, ids).to(device).float().flatten(1) / 255
             i, j = torch.stack([ids // 62, ids % 62]).to(device)
             style = styles(i)
             noise = torch.randn_like(style)
             noise[n:2*n].copy_(noise[:n])
             z = net(torch.cat([style + 0.035 * noise, alphabet[j]], 1))
-            p = z.sigmoid()
-            dice = (2 * (p * t).sum(1) + 1) / (p.sum(1) + t.sum(1) + 1)
-            loss = F.binary_cross_entropy_with_logits(z, t) + 1 - dice.mean()
-            if weight:
-                loss = loss + weight * difference_loss(p, t, n)
+            if name in DISTANCE_VARIANTS:
+                field = fields.index_select(0, ids).to(device).flatten(1)
+                regression = distance_loss(z, field)
+            if name == "sdf":
+                loss = regression
+            else:
+                t = glyphs.index_select(0, ids).to(device).float().flatten(1) / 255
+                p = z.sigmoid()
+                dice = (2 * (p * t).sum(1) + 1) / (p.sum(1) + t.sum(1) + 1)
+                loss = F.binary_cross_entropy_with_logits(z, t) + 1 - dice.mean()
+                if weight:
+                    loss = loss + weight * difference_loss(p, t, n)
+                if name == "sdf-pairs":
+                    loss = loss + .5 * regression
             optimizer.zero_grad(set_to_none=True)
             loss.backward()
             optimizer.step()
@@ -155,7 +174,7 @@ def main():
     parser.add_argument("data", type=Path)
     parser.add_argument("run", type=Path)
     parser.add_argument("--source", type=Path, default=Path("runs/spatial-matched/model.pt"))
-    parser.add_argument("--variants", choices=VARIANTS, nargs="+", default=VARIANTS)
+    parser.add_argument("--variants", choices=VARIANTS + DISTANCE_VARIANTS, nargs="+", default=VARIANTS)
     parser.add_argument("--epochs", type=int, default=3)
     parser.add_argument("--device", default="auto")
     parser.add_argument("--resume", action="store_true")
@@ -168,8 +187,13 @@ def main():
         parser.error("Use the original data for this checkpoint")
     split = split_data(len(glyphs))
     print(device, len(split[0]), "training pairs,", len(split[2]), "held-out letters", flush=True)
+    fields = None
+    if set(args.variants).intersection(DISTANCE_VARIANTS):
+        start = time.monotonic()
+        fields = torch.from_numpy(distance_fields(glyphs.numpy())).flatten(0, 1)
+        print(f"Built distance targets in {time.monotonic()-start:.1f}s", flush=True)
     for name in args.variants:
-        train(args, name, source, glyphs.flatten(0, 1), split, device)
+        train(args, name, source, glyphs.flatten(0, 1), split, device, fields)
 
 
 if __name__ == "__main__":

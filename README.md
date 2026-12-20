@@ -1,6 +1,6 @@
 # Font completion
 
-This repository contains the font completion experiments, two browser demos and a reproduction of Erik Bernhardsson’s 50,000-font experiment. The [benchmark notes](benchmarks/README.md) cover the full training runs, paired-letter loss, FiLM and tests on unfamiliar fonts.
+This repository contains the font completion experiments, browser demos and a reproduction of Erik Bernhardsson’s 50,000-font experiment. The [benchmark notes](benchmarks/README.md) cover the full training runs, paired-letter loss, FiLM and tests on unfamiliar fonts. The [signed-distance experiment](benchmarks/distance.md) compares learning letter contours with sharpening the pixel model at render time.
 
 The project runs independently of Django. Keep training output in `runs/`. The datasets, trained weights and generated HTML demos stay local. Run `python -m unittest` in the project environment to check the training split and model initialization without downloading any fonts.
 

@@ -1,0 +1,121 @@
+<section id="distance-proof" aria-label="Compare the font models">
+  <style>
+    #distance-proof {display:grid; gap:1rem; color:var(--foreground); container-type:inline-size}
+    #distance-proof .proof {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1rem .5rem}
+    #distance-proof figure {margin:0; text-align:center; min-width:0}
+    #distance-proof canvas {display:block; width:100%; aspect-ratio:1; margin:0 auto .5rem; image-rendering:pixelated}
+    #distance-proof .tag {display:block; margin-top:.16rem}
+    @container (max-width:510px) {
+      #distance-proof .proof {grid-template-columns:repeat(2,minmax(0,1fr))}
+    }
+  </style>
+  <h3>Held-out letters</h3>
+  <div class="viz-controls">
+    <label class="form-label">Example
+      <select class="form-select" id="proof-letter"></select>
+    </label>
+    <label class="form-label">Model output
+      <select class="form-select" id="proof-size">
+        <option value="64">64 × 64</option>
+        <option value="128">128 × 128</option>
+        <option value="256" selected>256 × 256</option>
+      </select>
+    </label>
+  </div>
+  <div class="proof">
+    <figure><canvas role="img" aria-label="Reference letter"></canvas>
+      <figcaption>Reference<span class="text-small text-muted tag" id="proof-ref"></span></figcaption>
+    </figure>
+    <figure><canvas role="img" aria-label="Pixel prediction with ordinary resizing"></canvas>
+      <figcaption>Pixel model<span class="text-small text-muted tag">Soft resize</span></figcaption>
+    </figure>
+    <figure><canvas role="img" aria-label="The same pixel prediction rendered as a contour"></canvas>
+      <figcaption>Pixel model<span class="text-small text-muted tag">Sharp contour</span></figcaption>
+    </figure>
+    <figure><canvas role="img" aria-label="Distance prediction rendered as a contour"></canvas>
+      <figcaption><span id="proof-method">Distance model</span><span class="text-small text-muted tag">Sharp contour</span></figcaption>
+    </figure>
+  </div>
+  <label class="form-check form-switch">
+    <input id="proof-paired" type="checkbox" class="form-check-input">
+    <span class="form-check-label">Include paired-letter training</span>
+  </label>
+  <span class="sr-only" aria-live="polite"></span>
+  <script type="module">
+    const root = document.getElementById("distance-proof");
+    const rows = /* EXAMPLES */ null;
+    const letter = root.querySelector("#proof-letter");
+    const size = root.querySelector("#proof-size");
+    const paired = root.querySelector("#proof-paired");
+    const panels = root.querySelectorAll("canvas");
+    for (const row of rows) letter.add(new Option(row.label, row.label));
+    const decode = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+    function enlarge(source, n) {
+      const z = new Float32Array(n*n);
+      for (let y=0; y<n; y++) {
+        const v = Math.max(0, Math.min(63, (y+.5)*64/n-.5));
+        const a = Math.floor(v)*64, b = Math.min(63*64, a+64), fy = v%1;
+        for (let x=0; x<n; x++) {
+          const u = Math.max(0, Math.min(63, (x+.5)*64/n-.5));
+          const l = Math.floor(u), r = Math.min(63,l+1), fx = u-l;
+          z[y*n+x] = (1-fy)*((1-fx)*source[a+l]+fx*source[a+r])
+            + fy*((1-fx)*source[b+l]+fx*source[b+r]);
+        }
+      }
+      return z;
+    }
+    function outline(field, n) {
+      const z = enlarge(field,n);
+      return z.map((value,i) => {
+        const x=i%n, y=Math.floor(i/n);
+        const dx = x===0 ? z[i+1]-value : x===n-1 ? value-z[i-1] : (z[i+1]-z[i-1])/2;
+        const dy = y===0 ? z[i+n]-value : y===n-1 ? value-z[i-n] : (z[i+n]-z[i-n])/2;
+        return .5 + value/Math.max(1e-6,Math.hypot(dx,dy));
+      });
+    }
+    function paint(canvas, alpha) {
+      const n = Math.sqrt(alpha.length);
+      canvas.width = canvas.height = n;
+      const ctx = canvas.getContext("2d");
+      const image = ctx.createImageData(n,n);
+      for (let i=0; i<alpha.length; i++) image.data[4*i+3]=255*alpha[i];
+      ctx.putImageData(image,0,0);
+      ctx.globalCompositeOperation="source-in";
+      ctx.fillStyle=getComputedStyle(root).color;
+      ctx.fillRect(0,0,n,n);
+    }
+    function render() {
+      const row = rows[letter.selectedIndex], n = Number(size.value);
+      const ref = decode(row.source);
+      const data = new Int16Array(decode(row.fields).buffer);
+      const start = paired.checked ? 8192 : 0;
+      const pixel = Float32Array.from(data.subarray(start,start+4096),v=>v/1024);
+      const distance = Float32Array.from(data.subarray(start+4096,start+8192),v=>v/1024);
+      paint(panels[0],Float32Array.from(ref,v=>v/255));
+      paint(panels[1],enlarge(pixel.map(v=>1/(1+Math.exp(-v))),n));
+      paint(panels[2],outline(pixel,n));
+      paint(panels[3],outline(distance,n));
+      root.querySelector("#proof-ref").textContent = ref.length===4096 ? "64 px bitmap" : "256 px from font";
+      root.querySelector("#proof-method").textContent = paired.checked ? "Hybrid model" : "Distance model";
+      root.querySelector("[aria-live]").textContent = row.label+", "+n+" pixels, "+(paired.checked?"paired":"unpaired");
+    }
+    function restore(state) {
+      const s = state?.modelContent;
+      letter.value = rows.some(r=>r.label===s?.example) ? s.example : rows[0].label;
+      size.value = [64,128,256].includes(s?.size) ? String(s.size) : "256";
+      paired.checked = s?.paired === true;
+      render();
+    }
+    root.addEventListener("change",()=>{
+      render();
+      const modelContent = {example:letter.value, size:Number(size.value), paired:paired.checked};
+      window.openai?.setWidgetState?.({modelContent, privateContent:null}).catch(()=>{});
+    });
+    window.addEventListener("openai:set_globals",e=>{
+      if (e.detail?.globals && "widgetState" in e.detail.globals) restore(e.detail.globals.widgetState);
+    });
+    new MutationObserver(render).observe(document.documentElement,{attributes:true});
+    matchMedia("(prefers-color-scheme: dark)").addEventListener("change",render);
+    restore(window.openai?.widgetState);
+  </script>
+</section>
