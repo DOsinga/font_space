@@ -4,6 +4,31 @@ This repository contains the font completion experiments, browser demos and a re
 
 The project runs independently of Django. Keep training output in `runs/`. The datasets, trained weights and generated HTML demos stay local. Run `python -m unittest` in the project environment to check the training split and model initialization without downloading any fonts.
 
+## Font Space in the browser
+
+Open `runs/browser/font-space.html` directly for the offline version. To host the demo, unzip `runs/browser/font-space-site.zip` into a static web directory. Keep `index.html` and the matching `.bin` file together. The HTML embeds the code and eight starting styles. The browser fetches 7.51 MB of weights once per page load, subject to caching. The filename changes when the weights change.
+
+Type up to 32 letters, digits or spaces. Pick a style and move the weight, width and slant sliders. Shuffle chooses another starting style and three slider settings. Reset centers the sliders on the selected style. Save PNG exports the words on the selected background at 2400 × 1000 pixels. The model generates bitmaps and estimates spacing from their ink bounds. It can still leave gaps in thin strokes.
+
+This version runs the full 40-dimensional paired model. Each output channel has its own scale for 8-bit storage. A worker expands the weights to floats and evaluates the decoder using WebAssembly SIMD. It prioritizes the preview over the rest of the alphabet. The renderer interpolates the 64 × 64 predictions and uses the local slope to sharpen outlines. No text is sent to a server.
+
+### Build the browser files
+
+Use the [paired model and dataset](benchmarks/README.md) with the project environment active. Put LLVM Clang with the WebAssembly target and `wasm-ld` on your path. From the repository root run
+
+```sh
+mkdir -p runs
+clang --target=wasm32 -msimd128 -ffast-math -O3 -nostdlib \
+  -Wl,--no-entry,--export=weights,--export=style,--export=predict,--strip-all \
+  web/decoder.c -o runs/decoder.wasm
+python export_web.py
+python -m http.server 8080 --bind 127.0.0.1 --directory runs/browser
+```
+
+Visit [the local page](http://127.0.0.1:8080/) to try the hosted version. The offline file also works without the server. Both editions require a browser with WebAssembly SIMD and Web Workers.
+
+With Google Chrome and the optional Python package `playwright` installed, run `python -m unittest -v test_web` after exporting. On this Mac, the offline browser model and PyTorch produced 99.47% mean ink-mask overlap across all 62 characters in all eight starting styles. This measures the fidelity of the export. For overlap with the original fonts, see the [held-out tests](benchmarks/README.md).
+
 ## Eight-reference model
 
 Give the model eight labeled glyph images from a font and the identity of a missing character. It draws that character at 64×64. Every training example picks eight random references and one disjoint target from the same face. At inference, the same references can fill the rest of the alphabet.
