@@ -7,7 +7,7 @@ type: ai
 github: font_space
 </script>
 
-<link rel="stylesheet" href="{{ static }}style.css?v=3">
+<link rel="stylesheet" href="{{ static }}style.css?v=4">
 <div id="font-space">
   <div class="explorer">
     <div class="specimen" role="group" aria-label="Type preview">
@@ -73,7 +73,8 @@ github: font_space
     <h2>How it works</h2>
     <p>Font Space is a modern version of <a href="https://erikbern.com/2016/01/21/analyzing-50k-fonts-using-deep-neural-networks.html">Erik Bernhardsson’s 2016 experiment</a>. His idea was to train a single neural network to draw the letters and digits of 56,443 fonts, with just 40 numbers to tell one font from another.</p>
     <p>Each font starts with 40 random numbers. During training, each drawing is compared with the original. The errors guide adjustments to both the network and the font’s numbers. All 62 characters in a font share those numbers, so what the network learns from the curve of an O can help it draw a Q it has never seen in that font.</p>
-    <p>The sliders control those 40 numbers. A 50–50 blend averages the two fonts’ numbers before the network draws the letters. The Serifs button changes several numbers at once, based on the average difference between related serif and sans-serif fonts. The page address stores all 40 values, so you can copy it to share a font.</p>
+    <p>Bernhardsson’s dataset contains the drawings without the font names. For each font in the search box, the network was kept fixed while a new set of 40 numbers was fitted to its letters and digits.</p>
+    <p>Each slider controls one number. A 50–50 blend averages the two sets of numbers before the network draws the letters. Bold and Italic use the matching face when available. The Serifs button applies the average difference between related serif and sans-serif fonts. The page address stores all 40 values, so you can copy it to share a font.</p>
 
     <h3>Drawing a Q</h3>
     <p>In Bernhardsson’s network, each of the 4,096 output pixels had its own set of weights. Font Space builds on a suggestion at the end of his post and uses convolutional layers that share weights across the image.</p>
@@ -94,7 +95,7 @@ github: font_space
     <p>A network that draws an O in place of a Q still gets most pixels right. Subtract the O from the Q and much of what remains is the tail. During training, the network also has to reproduce that difference. In a test of 4,524 Qs with tails, adding this check reduced the number of missed tails from 1,070 to 545. It also made the network more likely to add a tail where none belonged.</p>
 
     <h3>Comparing the models</h3>
-    <p>Both models were <a href="https://github.com/DOsinga/font_space/blob/dmo/font-completion/benchmarks/README.md">tested on the same 349,947 characters</a> held back from training. When the prediction and the original are laid on top of each other, the score is the fraction of the combined ink they share. The average was 58.2% for Bernhardsson’s published model and 64.6% for Font Space.</p>
+    <p>Both models were <a href="https://github.com/DOsinga/font_space/blob/dmo/font-completion/benchmarks/README.md">tested on the same 349,947 characters</a> withheld from training. They had seen other letters from the same fonts. When the prediction and the original are laid on top of each other, the score is the fraction of the combined ink they share. The average was 58.2% for Bernhardsson’s published model and 64.6% for Font Space.</p>
     <p>Bernhardsson reported weeks of training in 2016. A decade later, this model trained in about 27 minutes on a MacBook with an M5 Max chip. The trained network fits in a 7.5 MB download and runs in the browser.</p>
   </div>
 

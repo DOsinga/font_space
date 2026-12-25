@@ -223,6 +223,7 @@
 }
 @media (max-width: 370px) {
   #font-space .editor { width: 38% }
+  #font-space .stages { font-size: 12px }
 }
 @media (pointer: coarse) {
   #font-space #dimensions input { height: 28px }
