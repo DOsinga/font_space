@@ -1,3 +1,12 @@
+<script type="text/markdown" id="info">
+name: Font Space
+description: >
+  What would a font look like if you could describe it in just 40 numbers?
+  Type a few words and explore a neural network trained on 56,443 fonts.
+  It draws every letter in your browser.
+type: ai
+nochrome: true
+</script>
 <!doctype html>
 <html lang="en">
 <head>
@@ -6,7 +15,7 @@
   <title>Font Space · An interactive type experiment</title>
   <meta name="description" content="Draw your own words with a neural network trained on 56,443 fonts. Pick a starting style, then change its weight, width and slant.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath fill='%232f47e8' d='M9 2h27l-2 8H7zm-3 11h20l-2 8H4zM3 24h9l-2 9H1z'/%3E%3C/svg%3E">
-  <style>{{style.css}}</style>
+  <link rel="stylesheet" href="{{ static }}style.css">
 </head>
 <body>
   <header>
@@ -80,7 +89,7 @@
   </main>
   <footer>
     <span>Font Space by <a href="https://douwe.com/">Douwe Osinga</a></span>
-    <span>Drawn in your browser</span>
+    <a href="https://douwe.com/projects/">More projects</a>
   </footer>
   <dialog aria-labelledby="about-title">
     <button id="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14m0-14L5 19"/></svg></button>
@@ -92,12 +101,7 @@
     <p>The model runs on your device. Your text stays in this browser.</p>
     <p>Inspired by <a href="https://erikbern.com/2016/01/21/analyzing-50k-fonts-using-deep-neural-networks.html">Erik Bernhardsson’s font experiment</a>.</p>
   </dialog>
-  <script id="worker" type="text/plain">{{worker.js}}</script>
-  <script id="weights" type="application/octet-stream">{{binary}}</script>
-  <script>
-    const model = {{metadata}};
-    const wasm = "{{wasm}}";
-    {{app.js}}
-  </script>
+  <script src="{{ static }}model.js"></script>
+  <script src="{{ static }}app.js"></script>
 </body>
 </html>

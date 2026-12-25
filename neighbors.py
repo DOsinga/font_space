@@ -1,4 +1,4 @@
-"""Run from font-completion with the project's Python environment."""
+"""Run from the project root with the project's Python environment."""
 from pathlib import Path
 import json
 import math

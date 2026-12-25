@@ -291,16 +291,24 @@ function failed(error) {
 }
 
 async function start() {
-  const source = $("#weights").textContent;
+  const base = document.currentScript.src || document.baseURI;
+  const embedded = $("#weights");
   let weights;
-  if (source.endsWith(".bin")) {
-    const response = await fetch(source);
+  if (embedded) {
+    weights = decode(embedded.textContent);
+  } else {
+    const response = await fetch(new URL(model.weights, base));
     if (!response.ok) throw Error("Model download failed");
     weights = await response.arrayBuffer();
-  } else weights = decode(source);
-  const js = URL.createObjectURL(new Blob([$("#worker").textContent], {type: "text/javascript"}));
-  worker = new Worker(js);
-  URL.revokeObjectURL(js);
+  }
+  const script = $("#worker");
+  if (script) {
+    const js = URL.createObjectURL(new Blob([script.textContent], {type: "text/javascript"}));
+    worker = new Worker(js);
+    URL.revokeObjectURL(js);
+  } else {
+    worker = new Worker(new URL("worker.js", base));
+  }
   worker.onerror = failed;
   worker.onmessage = ({data}) => {
     if (data.error) return failed(data.error);

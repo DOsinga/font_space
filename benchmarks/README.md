@@ -23,7 +23,7 @@ FiLM gained 0.03 points over extra training alone on the full test. The combined
 
 ## Reproduce the comparison
 
-Run these commands from the font-completion project with its Python environment active. The cache holds Bernhardsson’s HDF5 dataset and published weights, the Google Fonts archive and the 800-family draw described in the project README. The similarity screen requires a C++20 compiler and NumPy 2.
+Run these commands from the Font Space repository with its Python environment active. The cache holds Bernhardsson’s HDF5 dataset and published weights, the Google Fonts archive and the 800-family draw described in the project README. The similarity screen requires a C++20 compiler and NumPy 2.
 
 ```sh
 cache="$HOME/Library/Caches/font-completion"

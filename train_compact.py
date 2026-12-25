@@ -1,4 +1,4 @@
-"""Run from the font-completion directory. Pass --train to repeat the three-epoch experiment."""
+"""Run from the project root. Pass --train to repeat the three-epoch experiment."""
 
 import argparse
 import math

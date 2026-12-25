@@ -1,12 +1,16 @@
-# Font completion
+# Font Space
 
 This repository contains the font completion experiments, browser demos and a reproduction of Erik Bernhardsson’s 50,000-font experiment. The [benchmark notes](benchmarks/README.md) cover the full training runs, paired-letter loss, FiLM and tests on unfamiliar fonts. The [signed-distance experiment](benchmarks/distance.md) compares learning letter contours with sharpening the pixel model at render time.
 
-The project runs independently of Django. Keep training output in `runs/`. The datasets, trained weights and generated HTML demos stay local. Run `python -m unittest` in the project environment to check the training split and model initialization without downloading any fonts.
+This is an independent Git repository inside `djangosite/projects/font_space`. Django discovers `font_space.html` and serves the project at `/projects/font_space`. Its assets in `static/` include the 40-dimensional browser model. The site needs no PyTorch installation or training data. The training scripts and standalone exports also work outside Django.
+
+Keep training output in `runs/`. The checkpoints, datasets and standalone bundles stay local. Run `python -m unittest` in the project environment to check the training split and model initialization without downloading any fonts.
 
 ## Font Space in the browser
 
-Open `runs/browser/font-space.html` directly for the offline version. To host the demo, unzip `runs/browser/font-space-site.zip` into a static web directory. Keep `index.html` and the matching `.bin` file together. The HTML embeds the code and eight starting styles. The browser fetches 7.51 MB of weights once per page load, subject to caching. The filename changes when the weights change.
+To preview the Django page, run the usual Uvicorn server from the site root and visit [Font Space](http://127.0.0.1:8000/projects/font_space). Edit the markup in `font_space.html` and the JavaScript and CSS in `static/`. The browser fetches 7.51 MB of weights once per page load, subject to caching. The filename changes when the weights change.
+
+For the offline version, open `runs/browser/font-space.html` directly. To host the demo separately, unzip `runs/browser/font-space-site.zip` into a static web directory. Keep `index.html` and the matching `.bin` file together.
 
 Type up to 32 letters, digits or spaces. Pick a style and move the weight, width and slant sliders. Shuffle chooses another starting style and three slider settings. Reset centers the sliders on the selected style. Save PNG exports the words on the selected background at 2400 × 1000 pixels. The model generates bitmaps and estimates spacing from their ink bounds. It can still leave gaps in thin strokes.
 
@@ -25,7 +29,7 @@ python export_web.py
 python -m http.server 8080 --bind 127.0.0.1 --directory runs/browser
 ```
 
-Visit [the local page](http://127.0.0.1:8080/) to try the hosted version. The offline file also works without the server. Both editions require a browser with WebAssembly SIMD and Web Workers.
+Add `--project` to `python export_web.py` to refresh `static/model.js` and the matching weights for Django. Visit [the local page](http://127.0.0.1:8080/) to try the separate static version. The offline file also works without the server. All editions require a browser with WebAssembly SIMD and Web Workers.
 
 With Google Chrome and the optional Python package `playwright` installed, run `python -m unittest -v test_web` after exporting. On this Mac, the offline browser model and PyTorch produced 99.47% mean ink-mask overlap across all 62 characters in all eight starting styles. This measures the fidelity of the export. For overlap with the original fonts, see the [held-out tests](benchmarks/README.md).
 
