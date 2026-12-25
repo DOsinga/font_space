@@ -2,6 +2,8 @@
 
 A neural network trained on 56,443 fonts draws letters in your browser. Each font is represented by 40 numbers. The editor lets you adjust the numbers individually, change features such as serifs, or blend two fonts.
 
+The [eight-letter transformer experiment](benchmarks/encoder.md) learns to infer those 40 numbers from a few labeled characters. It compares two sets of letters from the same font, tests an adversary that tries to identify the references, and measures how well the resulting vectors reproduce unseen characters.
+
 ## Try it locally
 
 The trained browser model is included. All you need to build the demo is Python 3 and its standard library.

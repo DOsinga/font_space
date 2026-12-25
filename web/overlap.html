@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Font Space · Ink overlap</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;padding:32px 24px;max-width:1080px;background:#fafaf7;color:#1b2232;font:16px/1.5 system-ui,sans-serif}
+header{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;border-bottom:1px solid #d5d8df;padding-bottom:18px}
+header span,strong{color:#2c46e8}
+h1{font-size:29px;letter-spacing:-.04em;margin:0}
+p{margin:12px 0;max-width:75ch}small{font-size:13px;color:#58606e}
+.controls{display:flex;align-items:end;gap:12px;margin:24px 0}
+label{min-width:0;font-size:13px;font-weight:600}
+label:first-child{width:280px}
+button,select{font:inherit;color:inherit;cursor:pointer}
+select,.controls button{display:block;width:100%;height:42px;font-size:16px;background:white;border-radius:6px;border:1px solid #bac0cc;padding:0 10px;margin-top:5px;font-weight:400}
+.controls button{width:42px;flex:none}
+main{display:grid;grid-template-columns:1.55fr 1fr;gap:32px}
+h2{font-size:20px;letter-spacing:-.03em;margin:0 0 16px}
+#score{font-variant-numeric:tabular-nums;float:right}
+.examples{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+figure{margin:0;font-size:14px;text-align:center}
+canvas{display:block;width:100%;aspect-ratio:1;background:white;image-rendering:pixelated;border:1px solid #d6dae0;margin-bottom:8px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:14px;margin:18px 0}
+.legend span:before{content:"";display:inline-block;width:11px;height:11px;background:var(--ink);border-radius:2px;margin-right:6px}
+aside>div,aside button{display:grid;grid-template-columns:1fr 60px 60px;gap:6px;align-items:center;text-align:left;width:100%;padding:9px 10px;border:0;border-bottom:1px solid #d5d8df;background:none;font-size:14px}
+aside span{text-align:right;font-variant-numeric:tabular-nums}
+aside>div{font-size:12px;color:#525c6e}
+aside button:hover{background:#e8ebfa}
+aside button[aria-pressed=true]{color:white;background:#2c46e8;border-color:#2c46e8}
+footer{margin-top:24px;border-top:1px solid #d5d8df;padding-top:12px;color:#545b68;font-size:14px}
+@media(max-width:800px){main{grid-template-columns:1fr;gap:18px}body{padding:18px 14px}.controls{gap:6px}.controls button{width:35px}.examples{gap:6px}label:nth-child(2){min-width:63px}h2{font-size:18px}.legend{gap:8px}figure{font-size:13px}}
+</style>
+<header><h1>Font Space <span>·</span> Ink overlap</h1><small>49 unfamiliar fonts · 2,450 withheld characters</small></header>
+<p>The models saw eight examples of each font, <b>A H O a g n s 2</b>. Choose a missing character and a method to compare its drawing with the original.</p>
+<div class="controls">
+<label>Font<select id="family"></select></label>
+<label>Letter<select id="letter"></select></label>
+<button id="prev" aria-label="Previous character">←</button><button id="next" aria-label="Next character">→</button>
+</div>
+<main>
+<section>
+<h2><strong id="score"></strong><span id="method"></span></h2>
+<div class="examples">
+<figure><canvas width="64" height="64"></canvas>Original</figure>
+<figure><canvas width="64" height="64"></canvas>Prediction</figure>
+<figure><canvas width="64" height="64"></canvas>Overlap</figure>
+</div>
+<div class="legend">
+<span style="--ink:#1b2232">Shared ink</span><span style="--ink:#dd542e">Missing ink</span><span style="--ink:#3068ed">Extra ink</span>
+</div>
+<p id="counts"></p>
+<small>Only pixels covered by at least one drawing count. The model gets no credit for the empty background. Each square shows the original 64 × 64 grid at a 50% ink threshold.</small>
+</section>
+<aside aria-label="Compare methods"><div>Method<span>Letter</span><span>Mean</span></div></aside>
+</main>
+<footer>Mean scores cover all 50 test characters per font. Random ink scatters the correct number of pixels. The average letter comes from the training set. The wrong-font example uses the direct transformer with another font’s eight letters. Its mean covers all 48 alternatives.</footer>
+<script>
+const data = __BENCHMARK__;
+const family = document.querySelector("#family"), letter = document.querySelector("#letter");
+const names = Object.keys(data.labels), methods = document.querySelector("aside");
+const canvases = [...document.querySelectorAll("canvas")];
+const pct = n => (100*n).toFixed(1) + "%";
+let selected = data.model;
+function pixels(mask, offset) {
+  const values = new Uint8Array(4096);
+  for(let i=0;i<4096;i++) values[i] = mask[offset+(i>>3)] >> (7-(i&7)) & 1;
+  return values;
+}
+function draw() {
+  const key = family.selectedIndex*data.chars.length + letter.selectedIndex;
+  const offset = key*512, actual = pixels(data.masks.actual,offset);
+  const buttons = methods.querySelectorAll("button");
+  names.forEach((name,index)=>{
+    const predicted = pixels(data.masks[name],offset);
+    let common=0, missing=0, extra=0;
+    for(let i=0;i<4096;i++) {
+      if(actual[i] && predicted[i]) common++;
+      else if(actual[i]) missing++;
+      else if(predicted[i]) extra++;
+    }
+    const total = common+missing+extra;
+    const value = pct(common/Math.max(1,total));
+    buttons[index].setAttribute("aria-pressed",name===selected);
+    buttons[index].firstElementChild.textContent = value;
+    if(name!==selected) return;
+    document.querySelector("#method").textContent = data.labels[name];
+    document.querySelector("#score").textContent = value;
+    document.querySelector("#counts").textContent = common+" shared pixels ÷ "+total+" ink pixels = "+value+". The prediction misses "+missing+" pixels and adds "+extra+".";
+    canvases.forEach((canvas,j)=>{
+      const ctx = canvas.getContext("2d"), image = ctx.createImageData(64,64);
+      const palette = [[255,255,255,255],[221,84,46,255],[48,104,237,255],[27,34,50,255]];
+      for(let i=0;i<4096;i++){
+        const color = j===2 ? actual[i]+2*predicted[i] : 3*(j===0 ? actual[i] : predicted[i]);
+        image.data.set(palette[color],4*i);
+      }
+      ctx.putImageData(image,0,0);
+    });
+  });
+}
+async function start(){
+  for(const name in data.masks) {
+    const bytes=Uint8Array.from(atob(data.masks[name]), c=>c.charCodeAt(0));
+    const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+    data.masks[name]=new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+  for(const name of data.families) family.add(new Option(name));
+  for(const char of data.chars) letter.add(new Option(char));
+  family.selectedIndex = data.start;
+  letter.value = "Q";
+  for(const name of names) {
+    const button=document.createElement("button");
+    button.append(data.labels[name], document.createElement("span"), document.createElement("span"));
+    button.lastElementChild.textContent = pct(data.means[name]);
+    button.onclick=()=>{selected=name; draw()};
+    methods.append(button);
+  }
+  family.onchange=letter.onchange=draw;
+  for(const [id,d] of [["prev",-1],["next",1]]) document.getElementById(id).onclick=()=>{
+    letter.selectedIndex=(letter.selectedIndex+d+data.chars.length)%data.chars.length;
+    draw();
+  };
+  draw();
+}
+start();
+</script>
+</html>
