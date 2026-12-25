@@ -20,19 +20,20 @@
 #font-space svg { flex-shrink: 0; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
 #font-space canvas { display: block }
 #font-space .toolbar, #font-space .section-title, #font-space .palette, #font-space .editor { display: flex; align-items: center }
-#font-space .section-title button:hover { color: var(--blue) }
 #font-space #save { color: white; background: #181916; border-radius: 7px; padding: 0 17px; height: 42px }
 #font-space .specimen {
   --ink: #fffefa;
   --background: var(--blue);
-  position: relative;
+  position: sticky;
+  top: 0;
+  z-index: 3;
   color: var(--ink);
   background: var(--background);
   border-radius: 14px;
   box-shadow: inset 0 0 0 1px #0000000a;
   overflow: hidden;
 }
-#font-space .toolbar { gap: 24px; padding: 22px 30px 0 }
+#font-space .toolbar { gap: 24px; padding: 15px 30px 0 }
 #font-space .editor { width: min(30%, 238px); gap: 10px; height: 36px; border-bottom: 1px solid color-mix(in srgb, currentColor 50%, transparent) }
 #font-space .editor:focus-within, #font-space .editor:hover { border-bottom-color: currentColor }
 #font-space .editor input { width: 100%; min-width: 0; height: 36px; outline: 0; border-radius: 0; font-size: 16px }
@@ -56,45 +57,87 @@
   border-left: 1.75px solid currentColor; border-bottom: 1.75px solid currentColor;
   transform: translateY(-1px) rotate(-45deg);
 }
-#font-space #sample { width: 100%; height: clamp(260px, 25vw, 340px); cursor: text }
-#font-space #hint { position: absolute; top: 62px; left: 30px; font-size: 12px }
+#font-space #sample { width: 100%; height: clamp(155px, 16vw, 220px); cursor: text }
+#font-space #hint { position: absolute; top: 51px; left: 30px; font-size: 12px }
 #font-space #status, #font-space noscript { position: absolute; inset: 52% 12px auto; text-align: center; font-size: 16px }
 #font-space [hidden] { display: none !important }
-#font-space .controls { display: grid; grid-template-columns: 1.18fr 1fr; gap: clamp(44px, 7.5vw, 128px); margin: 32px 0 44px }
 #font-space .section-title { justify-content: space-between; margin-bottom: 17px; min-height: 36px }
 #font-space .section-title h2 { margin: 0; font-size: 21px; letter-spacing: -.04em; font-weight: 600 }
-#font-space .section-title button, #font-space .section-title span { font-size: 14px; color: #52544f; gap: 6px }
-#font-space .section-title svg { width: 17px; height: 17px }
-#font-space #presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px }
-#font-space #presets button {
-  flex-direction: column;
-  position: relative;
-  gap: 5px;
-  border-radius: 9px;
-  min-width: 0;
-  height: 101px;
-  font-size: 13px;
-  font-weight: 450;
-  color: #51524d;
-  border: 1px solid #d9dad5;
-  background: white;
+#font-space .section-title span { font-size: 14px; color: #52544f; gap: 6px }
+
+#font-space .modes, #font-space .effects, #font-space #editing, #font-space #mixing { display: flex; align-items: center }
+#font-space .modes { gap: 29px; margin-top: 12px; border-bottom: 1px solid var(--line) }
+#font-space .modes button {
+  padding: 0 1px; min-height: 48px; margin-bottom: -1px; font-size: 16px; font-weight: 500;
+  color: #61625e; border-bottom: 2px solid transparent;
 }
-#font-space #presets button:hover { border-color: #9c9eac }
-#font-space #presets button[aria-pressed=true] { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); color: var(--blue); background: #eef0ff }
-#font-space #presets canvas { width: 85%; height: 50px }
-#font-space .adjust { display: flex; flex-direction: column }
-#font-space #sliders { flex: 1; display: flex; flex-direction: column; justify-content: space-between; padding: 3px 0 }
-#font-space #sliders div { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px }
-#font-space #sliders label { font-size: 15px; letter-spacing: -.01em; font-weight: 500 }
+#font-space .modes button[aria-selected=true] { border-color: var(--blue); color: var(--blue) }
+#font-space #editing, #font-space #mixing { min-height: 87px; gap: 24px; padding: 19px 0 }
+#font-space .face-picker { position: relative; flex: 1; min-width: 0 }
+#font-space #start-face { max-width: 400px }
+#font-space .face-picker input {
+  display:block; font-size: 16px; width: 100%; background: #fff; padding: 0 35px 0 41px; height: 45px;
+  border: 1px solid #cccfc9; border-radius: 9px; text-overflow: ellipsis;
+}
+#font-space .face-picker > svg { top: 13px; left: 14px; color: #575853; position: absolute; pointer-events: none }
+#font-space .face-picker > svg.chevron { left: auto; right: 12px; width: 16px }
+#font-space .face-menu {
+  z-index: 5; position: absolute; left: 0; top: calc(100% + 6px); background: white; border-radius: 10px;
+  border: 1px solid var(--line); padding: 4px; max-height: min(270px, 40vh); overflow-y: auto;
+  width: 100%; box-shadow: 0 8px 26px #1415201a; font-size: 15px;
+}
+#font-space .face-menu div { padding: 8px 11px; border-radius: 6px; cursor: pointer; overflow-wrap: anywhere }
+#font-space .face-menu div[aria-selected=true] { color: #223bcd; background: #eff1ff }
+#font-space .face-menu div.no-results { cursor: auto; color: #60605e }
+#font-space .effects { gap: 8px }
+#font-space .effects button, #font-space #use-blend {
+  padding: 0 19px; min-height: 43px; border-radius: 8px; border: 1px solid var(--line); font-size: 15px; background: white;
+}
+#font-space .effects button:hover { border-color: #9c9eac }
+#font-space .effects button[aria-pressed=true] { border-color: var(--blue); color: var(--blue); background: #eef0ff }
+#font-space #bold { font-weight: 700 }
+#font-space #italic { font-style: italic }
+#font-space #serifs { font: 18px Georgia, serif }
+#font-space #reset { margin-left: auto; color: #51524d }
+#font-space #reset:hover { color: var(--blue) }
+#font-space #use-blend { color: white; background: var(--blue); border-color: var(--blue) }
+#font-space #use-blend:hover { background: #233bc7 }
+#font-space .mix-control { flex: .95; min-width: 128px }
+#font-space .mix-control > div { display: flex; justify-content: space-between }
+#font-space #fraction { display: block; height: 24px; margin: 0 }
+#font-space #part-a { color: #393b38 }
 #font-space output { font: 13px/1.25 ui-monospace, Menlo, monospace; color: var(--blue); font-variant-numeric: tabular-nums }
 #font-space input[type=range] {
-  --fill: linear-gradient(to right,#d4d5d1 var(--low), var(--blue) var(--low) var(--high), #d4d5d1 var(--high));
-  margin: 0; width: 100%; height: 26px; grid-column: 1/-1;
+  --low: 0%;
+  --fill: linear-gradient(to right,var(--line) var(--low), var(--blue) var(--low) var(--high), var(--line) var(--high));
+  margin: 0; width: 100%; height: 24px;
   background: var(--fill) 50% 50% / calc(100% - 14px) 3px no-repeat;
   cursor: pointer; appearance: none; touch-action: pan-y;
 }
-#font-space input[type=range]::-webkit-slider-thumb { appearance: none; background: var(--blue); width: 18px; height: 18px; border-radius: 50%; box-shadow: 0 0 0 2px #fff }
-#font-space input[type=range]::-moz-range-thumb { background: var(--blue); width: 18px; height: 18px; border: none; border-radius: 50%; box-shadow: 0 0 0 2px #fff }
+#font-space input[type=range]::-webkit-slider-thumb { appearance: none; background: var(--blue); width: 15px; height: 15px; border-radius: 50%; box-shadow: 0 0 0 2px #fff }
+#font-space input[type=range]::-moz-range-thumb { background: var(--blue); width: 15px; height: 15px; border: none; border-radius: 50%; box-shadow: 0 0 0 2px #fff }
+#font-space .numbers { margin: 3px 0 30px }
+#font-space .numbers .section-title { margin-bottom: 9px }
+#font-space .numbers #descriptor { font-size: 13px; font-weight: 400 }
+
+#font-space #dimensions {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-rows: repeat(8, auto);
+  grid-auto-flow: column;
+  column-gap: clamp(18px, 3.2vw, 46px);
+}
+#font-space #dimensions input {
+  --mark: linear-gradient(to right, transparent calc(var(--origin) - 1px), #888b84 0 calc(var(--origin) + 1px), transparent 0);
+  min-width: 0;
+  height: 20px;
+  background: var(--mark) center / calc(100% - 9px) 8px no-repeat,
+              var(--fill) center / calc(100% - 9px) 2px no-repeat;
+}
+#font-space #dimensions input:focus-visible { outline-offset: 0 }
+#font-space #dimensions input:disabled { opacity: 1; cursor: default }
+#font-space #dimensions input::-webkit-slider-thumb { width: 9px; height: 9px; box-shadow: none }
+#font-space #dimensions input::-moz-range-thumb { width: 9px; height: 9px; box-shadow: none }
 #font-space .alphabet { border-top: 1px solid var(--line); padding: 27px 0 37px }
 #font-space #letters { display: grid; grid-template-columns: repeat(13, 1fr); row-gap: 12px; min-height: 100px }
 #font-space #letters canvas { width: 100%; aspect-ratio: 1.28 }
@@ -102,39 +145,56 @@
 #font-space .explanation { border-top: 1px solid var(--line); padding-top: 28px }
 #font-space .explanation h2 { margin: 0 0 16px }
 #font-space .explanation p { max-width: 75ch; margin: 0 0 1em }
+
 @media (max-width: 950px) {
-  #font-space .controls { gap: 36px; grid-template-columns: 1.25fr 1fr; margin-top: 24px }
-  #font-space #presets { gap: 7px }
-  #font-space #presets button { height: 89px }
-  #font-space #presets canvas { height: 44px }
-  #font-space #sliders { padding: 0 }
-  #font-space #sample { height: 30vw }
+  #font-space #mixing { gap: 12px }
+  #font-space #dimensions { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(10, auto) }
+  #font-space #use-blend { padding: 0 12px }
 }
-@media (max-width: 760px) {
+@media (max-width: 770px) {
   #font-space .specimen { border-radius: 10px }
-  #font-space .toolbar { padding: 12px 16px 0; gap: 16px }
+  #font-space .toolbar { padding: 9px 16px 0; gap: 16px }
   #font-space .editor { width: min(44%, 195px); gap: 6px }
   #font-space .palette { gap: 11px; padding-left: 15px }
   #font-space .palette button { width: 21px; height: 21px }
   #font-space #guides span { position: absolute; clip-path: inset(100%); width: 1px; overflow: hidden }
-  #font-space #sample { height: clamp(164px, 40vw, 240px) }
-  #font-space #hint { top: 52px; left: 16px }
-  #font-space .controls { grid-template-columns: 1fr; gap: 22px; margin: 19px 0 26px }
-  #font-space .section-title { margin-bottom: 10px }
-  #font-space .section-title h2 { font-size: 20px }
-  #font-space #presets button { height: 78px; gap: 2px; font-size: 12px }
-  #font-space #presets canvas { height: 39px }
-  #font-space #sliders { gap: 11px }
-  #font-space #sliders div { gap: 2px }
+  #font-space #sample { height: clamp(118px, 26vw, 158px) }
+  #font-space #hint { top: 45px; left: 16px }
   #font-space .alphabet { padding-top: 17px }
   #font-space #letters { grid-template-columns: repeat(7, 1fr) }
   #font-space #letters canvas { aspect-ratio: 1 }
+  #font-space #editing, #font-space #mixing { display: grid; grid-template-columns: 1fr auto; gap: 13px; padding: 16px 0 }
+  #font-space #start-face { max-width: none; grid-column: 1/-1 }
+  #font-space .effects { gap: 5px }
+  #font-space .effects button { padding: 0 14px; min-height: 40px }
+  #font-space #mixing { grid-template-columns: 1fr 1fr }
+  #font-space .mix-control { grid-column: 1/-1; grid-row: 2 }
+  #font-space #use-blend { grid-column: 1/-1; justify-self: end; min-height: 38px }
+  #font-space #second .face-menu { right: 0; left: auto }
+  #font-space #mixing .face-menu { width: min(260px,85vw) }
+  #font-space .face-picker > svg { left: 10px; width: 16px }
+  #font-space .face-picker > svg.chevron { right: 7px; width: 14px }
+  #font-space .face-picker input { padding: 0 24px 0 32px }
+  #font-space .numbers .section-title { flex-wrap: wrap; column-gap: 10px }
+  #font-space .numbers #descriptor { font-size: 12px }
+}
+@media (max-width: 490px) {
+  #font-space #dimensions { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(20, auto); column-gap: 21px }
+  #font-space .numbers #descriptor { margin: 4px 0; flex-basis: 100% }
+  #font-space #mixing { grid-template-columns: 1fr; gap: 9px }
+  #font-space #mixing .face-menu { width: 100% }
+  #font-space #second { grid-row: 3 }
+  #font-space .effects button { padding: 0 11px }
+  #font-space .modes { margin-top: 4px }
+  #font-space .modes button { min-height: 45px; font-size: 15px }
 }
 @media (max-width: 400px) {
   #font-space .toolbar { gap: 10px }
   #font-space .palette { gap: 10px; padding-left: 10px }
-  #font-space .section-title button { font-size: 13px }
 }
 @media (max-width: 370px) {
   #font-space .editor { width: 38% }
+}
+@media (pointer: coarse) {
+  #font-space #dimensions input { height: 28px }
 }

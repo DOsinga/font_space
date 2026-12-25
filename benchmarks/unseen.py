@@ -22,8 +22,10 @@ SERIES = ("eduauvicwant", "jersey", "playwrite", "rubik", "tilt")
 CACHE = Path.home() / "Library/Caches/font-completion"
 
 
-def render(raw):
+def render(raw, *, variations=None):
     font = ImageFont.truetype(io.BytesIO(raw), 256)
+    if variations is not None:
+        font.set_variation_by_axes(variations)
     tiles, top, bottom, width = [], 0, 0, 0
     for char in CHARS:
         mask, (_, y) = font.getmask2(char, mode="L")

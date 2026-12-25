@@ -2,61 +2,64 @@
 name: Font Space
 description: >
   A neural network trained on 56,443 fonts represents each font with 40 numbers.
-  The browser uses those numbers to draw letters with adjustable weight, width and slant.
+  The browser draws letters from these values, which can be adjusted individually or blended between two fonts.
 type: ai
 github: font_space
 </script>
 
-<link rel="stylesheet" href="{{ static }}style.css">
+<link rel="stylesheet" href="{{ static }}style.css?v=2">
 <div id="font-space">
-  <div class="specimen" role="group" aria-label="Type preview">
-    <div class="toolbar">
-      <label class="editor">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l5-1L21 7l-4-4L5 15zM14 6l4 4"/></svg>
-        <input id="text" type="text" aria-label="Preview text" aria-describedby="hint" value="Quantum" maxlength="32" placeholder="Type here" spellcheck="false" autocomplete="off" autocapitalize="off">
-      </label>
-      <button id="guides" aria-pressed="true" title="Show or hide type guides">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 19h18M6 2v20M18 2v20"/></svg>
-        <span>Guides</span>
-      </button>
-      <div class="palette" role="group" aria-label="Preview background">
-        <button aria-pressed="true" aria-label="Blue" style="--background:#2c46e8;--ink:#fffefa"></button>
-        <button aria-pressed="false" aria-label="Paper" style="--background:#f4f0e5;--ink:#1b1916"></button>
-        <button aria-pressed="false" aria-label="Black" style="--background:#18191c;--ink:#faf9f2"></button>
-        <button aria-pressed="false" aria-label="Pink" style="--background:#ffb5ce;--ink:#36182c"></button>
-      </div>
-    </div>
-    <div id="hint" role="status"></div>
-    <canvas id="sample" role="img" aria-label="Generated type specimen"></canvas>
-    <div id="status" role="status">Loading the font model…</div>
-    <noscript>Turn on JavaScript to draw letters in your browser.</noscript>
-  </div>
-  <div class="controls">
-    <div>
-      <div class="section-title">
-        <h2>Starting style</h2>
-        <button id="shuffle">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h2c6 0 7 12 13 12h3m-3-3 3 3-3 3M3 18h2c2 0 3-1 5-3.5M14 9c1.5-2.2 2.5-3 4-3h3m-3-3 3 3-3 3"/></svg>
-          Shuffle
+  <div class="explorer">
+    <div class="specimen" role="group" aria-label="Type preview">
+      <div class="toolbar">
+        <label class="editor">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l5-1L21 7l-4-4L5 15zM14 6l4 4"/></svg>
+          <input id="text" type="text" aria-label="Preview text" aria-describedby="hint" value="Quantum" maxlength="32" placeholder="Type here" spellcheck="false" autocomplete="off" autocapitalize="off">
+        </label>
+        <button id="guides" aria-pressed="true" title="Show or hide type guides">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 19h18M6 2v20M18 2v20"/></svg>
+          <span>Guides</span>
         </button>
+        <div class="palette" role="group" aria-label="Preview background">
+          <button aria-pressed="true" aria-label="Blue" style="--background:#2c46e8;--ink:#fffefa"></button>
+          <button aria-pressed="false" aria-label="Paper" style="--background:#f4f0e5;--ink:#1b1916"></button>
+          <button aria-pressed="false" aria-label="Black" style="--background:#18191c;--ink:#faf9f2"></button>
+          <button aria-pressed="false" aria-label="Pink" style="--background:#ffb5ce;--ink:#36182c"></button>
+        </div>
       </div>
-      <div id="presets" role="group" aria-label="Starting style"></div>
+      <div id="hint" role="status"></div>
+      <canvas id="sample" role="img" aria-label="Generated type specimen"></canvas>
+      <div id="status" role="status">Loading the font model…</div>
+      <noscript>Turn on JavaScript to draw letters in your browser.</noscript>
     </div>
-    <div class="adjust">
-      <div class="section-title">
-        <h2>Fine-tune</h2>
-        <button id="reset">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M4 10a8 8 0 1 1 1 7"/></svg>
-          Reset
-        </button>
+    <div class="modes" role="tablist" aria-label="Font controls">
+      <button id="edit" type="button" role="tab" aria-selected="true" aria-controls="editing">Edit font</button>
+      <button id="blend" type="button" role="tab" aria-selected="false" aria-controls="mixing" tabindex="-1">Blend fonts</button>
+    </div>
+    <div id="editing" role="tabpanel" aria-labelledby="edit">
+      <div class="face-picker" data-label="Starting font" id="start-face"></div>
+      <div class="effects" role="group" aria-label="Font features">
+        <button id="bold" aria-pressed="false">Bold</button>
+        <button id="italic" aria-pressed="false">Italic</button>
+        <button id="serifs" aria-pressed="true">Serifs</button>
       </div>
-      <div id="sliders">
-        <div><label for="weight">Weight</label><output for="weight">0</output><input id="weight" type="range" min="-100" max="100" value="0"></div>
-        <div><label for="width">Width</label><output for="width">0</output><input id="width" type="range" min="-100" max="100" value="0"></div>
-        <div><label for="slant">Slant</label><output for="slant">0</output><input id="slant" type="range" min="-100" max="100" value="0"></div>
+      <button id="reset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M4 10a8 8 0 1 1 1 7"/></svg>Reset</button>
+    </div>
+    <div id="mixing" hidden role="tabpanel" aria-labelledby="blend">
+      <div class="face-picker" data-label="First font" id="first"></div>
+      <div class="mix-control">
+        <div><output id="part-a" for="fraction">50%</output><output id="part-b" for="fraction">50%</output></div>
+        <input id="fraction" type="range" min="0" max="100" step="1" value="50" aria-label="Percentage of second font">
       </div>
+      <div class="face-picker" data-label="Second font" id="second"></div>
+      <button id="use-blend">Edit this blend <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17m-6-6 6 6-6 6"/></svg></button>
+    </div>
+    <div class="numbers">
+      <div class="section-title"><h2>40 dimensions</h2><span id="descriptor">Gray marks show the starting values.</span></div>
+      <div id="dimensions"></div>
     </div>
   </div>
+
   <div class="alphabet">
     <div class="section-title">
       <h2>Character set</h2>
@@ -68,10 +71,18 @@ github: font_space
 
   <div class="explanation">
     <h2>How it works</h2>
-    <p>The neural network learned to describe each of the 56,443 fonts in <a href="https://erikbern.com/2016/01/21/analyzing-50k-fonts-using-deep-neural-networks.html">Erik Bernhardsson’s experiment</a> with just 40 numbers. One in ten letters and digits was set aside to test how well the network could draw missing characters from the other examples in the same font.</p>
-    <p>Try typing OQ in the preview. In some fonts, a small tail is all that distinguishes the Q from the O. The network can get almost every pixel right and still miss that tail. To give details like this more weight, the network also learns how pairs of letters differ within each font.</p>
-    <p>Each slider changes several of the 40 numbers at once. The network redraws each character on a 64 × 64 grid. Your browser sharpens the edges as it enlarges the letters.</p>
+    <p>A neural network learned to represent each of the 56,443 fonts in <a href="https://erikbern.com/2016/01/21/analyzing-50k-fonts-using-deep-neural-networks.html">Erik Bernhardsson’s dataset</a> with 40 numbers. The dataset contains images without font names. For the searchable collection, a separate set of 40 numbers was fitted to the letters and digits of each named font. The preview shows the network’s reconstruction.</p>
+    <p>Each slider changes one number. Bold and Italic change several at once, using the corresponding face in the same family when available. Otherwise the change is estimated from pairs of fonts. The Serifs button applies the average difference between related serif and sans-serif faces. It can also affect letter width.</p>
+    <p>Blending takes a weighted average of two sets of 40 numbers. The network draws each character from the resulting values on a 64 × 64 grid. The browser sharpens the edges as it enlarges the letters. Small details, such as the tail of a Q, can still disappear.</p>
   </div>
+
+  <template id="picker">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.8"/><path d="m15 15 6 6"/></svg>
+    <input type="text" role="combobox" autocomplete="off" autocapitalize="off" spellcheck="false" aria-expanded="false" aria-autocomplete="list" placeholder="Search fonts">
+    <svg class="chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+    <div class="face-menu" role="listbox" hidden></div>
+  </template>
 </div>
 <script src="{{ static }}model.js"></script>
-<script src="{{ static }}app.js"></script>
+<script src="{{ static }}catalog.js"></script>
+<script src="{{ static }}app.js?v=2"></script>

@@ -1,12 +1,9 @@
 const fontSpace = document.getElementById("font-space");
 const control = selector => fontSpace.querySelector(selector);
 const sample = control("#sample"), editor = control("#text"), save = control("#save"), guides = control("#guides");
-const presets = control("#presets"), letters = control("#letters"), message = control("#status");
-const ranges = [...fontSpace.querySelectorAll("input[type=range]")];
-const names = Object.keys(model.faces);
+const letters = control("#letters"), message = control("#status");
 const palette = [...fontSpace.querySelectorAll(".palette button")];
-const thumbnails = new Map();
-let active = names[0], swatch = palette[0], text = editor.value;
+let active, swatch = palette[0], text = editor.value;
 let face, worker, ready = false, drawing = false, idle = false, timer;
 
 function glyph(field) {
@@ -131,11 +128,6 @@ function preview(target = face) {
   save.disabled = !text;
 }
 
-function thumbnail(button) {
-  const pair = thumbnails.get(button);
-  if (pair) paint(button.firstChild, "Aa", pair, active === button.value ? "#2c46e8" : "#1b1b19", "pair");
-}
-
 function alphabet() {
   if (face.glyphs.size !== model.chars.length) return;
   [...letters.children].forEach((canvas, i) => paint(canvas, model.chars[i], face.glyphs, "#171815", "letter"));
@@ -147,44 +139,210 @@ function draw() {
   if (!ready || drawing) return;
   const target = face;
   let chars = previewChars().filter(c => !target.glyphs.has(c));
-  let button;
-  if (!chars.length) {
-    button = [...presets.children].find(b => !thumbnails.has(b));
-    if (button) chars = ["A", "a"];
-    else if (idle) chars = [...model.chars].filter(c => !target.glyphs.has(c)).slice(0, 6);
-  }
+  if (!chars.length && idle) chars = [...model.chars].filter(c => !target.glyphs.has(c)).slice(0, 6);
   if (!chars.length) return;
   drawing = true;
-  const style = button ? model.faces[button.value] : target.style;
   worker.onmessage = ({data}) => {
     if (data.error) return failed(data.error);
     drawing = false;
-    const out = button ? new Map() : target.glyphs;
-    chars.forEach((c, i) => out.set(c, glyph(data.subarray(i*4096, (i+1)*4096))));
-    if (button) {
-      thumbnails.set(button, out);
-      thumbnail(button);
-    } else {
-      if (save.disabled) preview(target);
-      if (target === face && out.size === model.chars.length) alphabet();
-    }
+    chars.forEach((c, i) => target.glyphs.set(c, glyph(data.subarray(i*4096, (i+1)*4096))));
+    if (save.disabled) preview(target);
+    if (target === face && target.glyphs.size === model.chars.length) alphabet();
     draw();
   };
-  worker.postMessage({style, letters: chars.map(c => model.chars.indexOf(c))});
+  worker.postMessage({style: target.style, letters: chars.map(c => model.chars.indexOf(c))});
 }
 
-function adjust() {
-  const [a, b, c] = ranges.map(input => {
-    const v = input.valueAsNumber;
-    input.previousElementSibling.value = (v > 0 ? "+" : "") + v;
-    input.style.setProperty("--low", Math.min(50, 50 + v/2) + "%");
-    input.style.setProperty("--high", Math.max(50, 50 + v/2) + "%");
-    return v / 100;
+const catalog = Object.keys(studio.fonts).sort((a, b) => a.localeCompare(b));
+const features = ["bold", "italic", "serifs"];
+const fraction = control("#fraction");
+const currentEdit = "Current edit";
+let base, settings, offsets, custom;
+let editing = true;
+const endpoints = [null, named("Arial Black")];
+
+function named(name) {
+  return {
+    name, vector: studio.fonts[name], family: name.replace(/( Bold)?( Italic)?$/, ""),
+    bold: name.includes(" Bold"), italic: name.endsWith(" Italic"), serifs: studio.serifs.includes(name)
+  };
+}
+
+function styledVector() {
+  const {bold, italic, serifs} = settings;
+  const family = base.family;
+  const variant = family + (bold ? " Bold" : "") + (italic ? " Italic" : "");
+  let vector = family && studio.fonts[variant];
+  if (!vector) {
+    const regular = studio.fonts[family];
+    const heavy = studio.fonts[family + " Bold"], slanted = studio.fonts[family + " Italic"];
+    vector = base.vector.map((v, i) => {
+      const weight = regular && heavy ? heavy[i] - regular[i] : studio.bold[i];
+      const tilt = regular && slanted ? slanted[i] - regular[i] : studio.italic[i];
+      return v + (bold - base.bold) * weight + (italic - base.italic) * tilt;
+    });
+  }
+  return vector.map((v, i) => v + (base.serifs - serifs) * studio.sans[i]);
+}
+
+function hasChanges() {
+  return features.some(key => settings[key] !== base[key]) || offsets.some(x => Math.abs(x) > .00001);
+}
+
+function currentFont() {
+  const vector = styledVector().map((v, i) => v + offsets[i]);
+  return {...settings, vector, name: base.name + (hasChanges() ? " · edited" : "")};
+}
+
+function blend() {
+  const a = endpoints[0] ?? currentFont(), b = endpoints[1] ?? currentFont();
+  const t = fraction.valueAsNumber / 100;
+  const vector = a.vector.map((v, i) => (1 - t) * v + t * b.vector[i]);
+  return {...(t < .5 ? a : b), name: "Custom blend", family: null, vector};
+}
+
+function searchBox(node, options, selected, pick) {
+  node.append(control("#picker").content.cloneNode(true));
+  const input = node.querySelector("input"), list = node.querySelector(".face-menu");
+  list.id = node.id + "-list";
+  input.setAttribute("aria-controls", list.id);
+  input.setAttribute("aria-label", node.dataset.label);
+  list.setAttribute("aria-label", node.dataset.label);
+  let rows = [], index = -1;
+
+  function highlight(i, scroll) {
+    list.children[index]?.setAttribute("aria-selected", "false");
+    index = i;
+    const option = list.children[i];
+    if (!option) {
+      input.removeAttribute("aria-activedescendant");
+      return;
+    }
+    option.setAttribute("aria-selected", "true");
+    input.setAttribute("aria-activedescendant", option.id);
+    if (scroll) list.scrollTop = option.offsetTop - (list.clientHeight - option.offsetHeight) / 2;
+  }
+
+  function show(query) {
+    const term = query.toLowerCase().trim();
+    const rank = name => name.toLowerCase().indexOf(term);
+    rows = options().filter(name => rank(name) !== -1);
+    if (term) rows.sort((a, b) => rank(a) - rank(b));
+    list.replaceChildren();
+    index = -1;
+    rows.forEach((name, i) => {
+      const row = document.createElement("div");
+      row.id = list.id + "-" + i;
+      row.setAttribute("role", "option");
+      row.textContent = name;
+      row.onmousemove = () => highlight(i, false);
+      row.onmousedown = e => e.preventDefault();
+      row.onclick = () => { pick(name); input.blur(); };
+      list.append(row);
+    });
+    if (!rows.length) {
+      const empty = document.createElement("div");
+      empty.className = "no-results";
+      empty.textContent = "No matching fonts";
+      list.append(empty);
+    }
+    input.setAttribute("aria-expanded", "true");
+    list.hidden = false;
+    const start = term ? 0 : Math.max(0, rows.indexOf(selected()));
+    highlight(rows.length ? start : -1, true);
+  }
+
+  function close() {
+    input.value = selected();
+    list.hidden = true;
+    input.setAttribute("aria-expanded", "false");
+    input.removeAttribute("aria-activedescendant");
+  }
+
+  input.onfocus = input.onclick = () => {
+    if (list.hidden) {
+      input.select();
+      show("");
+    }
+  };
+  input.oninput = () => show(input.value);
+  input.onblur = close;
+  input.onkeydown = e => {
+    if (e.key === "Escape") {
+      close();
+      input.select();
+    } else if (e.key === "Enter" && !list.hidden) {
+      if (index >= 0) {
+        pick(rows[index]);
+        close();
+        input.select();
+      }
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (list.hidden) show("");
+      else if (rows.length) highlight((index + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length, true);
+    } else return;
+    e.preventDefault();
+  };
+  return close;
+}
+
+const editName = searchBox(control("#start-face"), () => custom ? [custom.name, ...catalog] : catalog,
+  () => base.name, name => selectFont(name === custom?.name ? custom : named(name)));
+const mixInputs = ["#first", "#second"].map((id, i) => searchBox(control(id),
+  () => [currentEdit, ...catalog],
+  () => (endpoints[i] ?? currentFont()).name,
+  name => {
+    endpoints[i] = name === currentEdit ? null : named(name);
+    renderStyle();
+  }));
+
+const dimensions = Array.from({length: 40}, (_, i) => {
+  const input = document.createElement("input");
+  input.type = "range";
+  input.step = ".001";
+  input.setAttribute("aria-label", "Dimension " + (i + 1));
+  input.oninput = () => {
+    offsets[i] = input.valueAsNumber - styledVector()[i];
+    renderStyle();
+  };
+  control("#dimensions").append(input);
+  return input;
+});
+
+function selectFont(font) {
+  base = font;
+  settings = {bold: base.bold, italic: base.italic, serifs: base.serifs};
+  offsets = Array(40).fill(0);
+  editName();
+  renderStyle();
+}
+
+function renderStyle() {
+  const anchor = editing ? base.vector : (endpoints[0] ?? currentFont()).vector;
+  const {name, vector} = editing ? currentFont() : blend();
+  if (editing) {
+    for (const key of features) control("#" + key).setAttribute("aria-pressed", settings[key]);
+    control("#reset").disabled = !hasChanges();
+  } else {
+    const percent = fraction.valueAsNumber;
+    control("#part-a").value = (100 - percent) + "%";
+    control("#part-b").value = percent + "%";
+    fraction.style.setProperty("--high", percent + "%");
+  }
+  dimensions.forEach((input, i) => {
+    const v = vector[i], original = anchor[i];
+    const radius = Math.max(1.25, Math.ceil(Math.max(Math.abs(v), Math.abs(original)) * 4) / 4);
+    input.min = -radius;
+    input.max = radius;
+    input.disabled = !editing;
+    input.value = v.toFixed(3);
+    const pos = 50 + v * 50 / radius;
+    input.style.setProperty("--low", Math.min(50, pos) + "%");
+    input.style.setProperty("--high", Math.max(50, pos) + "%");
+    input.style.setProperty("--origin", (50 + original * 50 / radius) + "%");
   });
-  const weight = a * (a < 0 ? .8 : 1.2), width = b * (b < 0 ? 1.05 : .7);
-  const [dw, dx, ds] = model.axes;
-  const style = model.faces[active].map((x, i) => x + weight * dw[i] + width * dx[i] + c * 1.4 * ds[i]);
-  face = {style, glyphs: new Map()};
+  active = name;
+  face = {style: vector, glyphs: new Map()};
   save.disabled = true;
   letters.setAttribute("aria-busy", "true");
   idle = false;
@@ -193,40 +351,50 @@ function adjust() {
   draw();
 }
 
-function choose(name) {
-  active = name;
-  for (const button of presets.children) {
-    button.setAttribute("aria-pressed", String(button.value === active));
-    thumbnail(button);
+function changeMode(edit) {
+  editing = edit;
+  for (const mode of ["edit", "blend"]) {
+    const tab = control("#" + mode);
+    const selected = (mode === "edit") === edit;
+    tab.setAttribute("aria-selected", selected);
+    tab.tabIndex = selected ? 0 : -1;
+    control("#" + tab.getAttribute("aria-controls")).hidden = !selected;
   }
-  adjust();
+  control("#descriptor").textContent = edit ? "Gray marks show the starting values." : "The sliders follow the blend.";
+  if (!edit) mixInputs.forEach(sync => sync());
+  renderStyle();
 }
 
-for (const name of names) {
-  const button = document.createElement("button");
-  button.value = name;
-  const canvas = document.createElement("canvas");
-  canvas.setAttribute("aria-hidden", "true");
-  button.append(canvas, name);
-  button.onclick = () => choose(name);
-  presets.append(button);
-}
+control("#edit").onclick = () => changeMode(true);
+control("#blend").onclick = () => changeMode(false);
+control(".modes").onkeydown = event => {
+  if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+  event.preventDefault();
+  changeMode(event.key === "Home" || (event.key !== "End" && !editing));
+  control(editing ? "#edit" : "#blend").focus();
+};
+for (const key of features) control("#" + key).onclick = () => {
+  settings[key] = !settings[key];
+  renderStyle();
+};
+fraction.oninput = renderStyle;
+control("#use-blend").onclick = () => {
+  custom = blend();
+  // Freeze any live endpoint before replacing the edit it refers to.
+  endpoints[0] ??= currentFont();
+  endpoints[1] ??= currentFont();
+  selectFont(custom);
+  changeMode(true);
+  control("#edit").focus();
+};
+control("#reset").onclick = () => selectFont(base);
+
 for (const c of model.chars) {
   const canvas = document.createElement("canvas");
   canvas.setAttribute("role", "img");
   canvas.setAttribute("aria-label", c);
   letters.append(canvas);
 }
-for (const input of ranges) input.oninput = adjust;
-control("#reset").onclick = () => {
-  for (const input of ranges) input.value = 0;
-  adjust();
-};
-control("#shuffle").onclick = () => {
-  const other = names.filter(name => name !== active);
-  for (const input of ranges) input.value = Math.round(130 * Math.random() - 65);
-  choose(other[Math.floor(Math.random() * other.length)]);
-};
 editor.oninput = () => {
   const pos = editor.selectionStart;
   const allowed = s => s.replace(/[^A-Za-z0-9 ]/g, "");
@@ -318,10 +486,10 @@ async function start() {
   worker.postMessage({wasm: decode(wasm), weights, layers: model.layers}, [weights]);
 }
 
-choose(active);
+
+selectFont(named("Times New Roman"));
 new ResizeObserver(() => {
   preview();
-  for (const button of presets.children) thumbnail(button);
   alphabet();
 }).observe(sample);
 start().catch(failed);

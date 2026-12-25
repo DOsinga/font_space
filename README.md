@@ -1,6 +1,6 @@
 # Font Space
 
-A neural network trained on 56,443 fonts draws letters in your browser. Each font is represented by 40 numbers. Type a word and change the weight, width and slant to see how those numbers affect the shapes.
+A neural network trained on 56,443 fonts draws letters in your browser. Each font is represented by 40 numbers. The editor lets you adjust the numbers individually, change features such as serifs, or blend two fonts.
 
 ## Try it locally
 
@@ -26,11 +26,29 @@ Keep training output in `runs/`. The checkpoints, datasets and standalone bundle
 
 Edit the shared project content in `font_space.html` and the JavaScript and CSS in `static/`. Django supplies the normal douwe.com page layout. The offline and static builds wrap the same content in `web/standalone.html`. The browser fetches 7.51 MB of weights once per page load, subject to caching. The filename changes when the weights change.
 
-Type up to 32 letters, digits or spaces. Pick a style and move the weight, width and slant sliders. Shuffle chooses another starting style and three slider settings. Reset centers the sliders on the selected style. The model generates bitmaps and estimates spacing from their ink bounds. It can still leave gaps in thin strokes.
+Type up to 32 letters, digits or spaces. The model draws bitmaps and estimates spacing from their ink bounds. It can leave gaps in thin strokes.
+
+- **Edit font** starts with a searchable collection of 165 faces. Each of the 40 sliders controls one coordinate. The gray marks show the starting positions. Bold, Italic and Serifs change multiple coordinates while keeping your manual adjustments. Reset returns to the starting font.
+- **Blend fonts** interpolates between two sets of coordinates, initially the current edit and Arial Black. Choose **Edit this blend** to keep the result as the starting point for further edits.
 
 For debugging, append `?debug=1` to the URL to show Save PNG below the character set. It exports the words on the selected background at 2400 × 1000 pixels.
 
 This version runs the full 40-dimensional paired model. Each output channel has its own scale for 8-bit storage. A worker expands the weights to floats and evaluates the decoder using WebAssembly SIMD. It prioritizes the preview over the rest of the alphabet. The renderer interpolates the 64 × 64 predictions and uses the local slope to sharpen outlines. No text is sent to a server.
+
+### Rebuild the named font catalog
+
+Bernhardsson’s dataset contains glyph images without font names. The editor uses a separate catalog fitted to named fonts while keeping the trained decoder fixed. The browser receives names, style vectors and feature directions. No original font files are included.
+
+The included catalog was built from fonts installed on macOS and the Google Fonts archive used in the experiments. To rebuild it from the paired checkpoint, run
+
+```sh
+python export_catalog.py --archive /path/to/google-fonts.zip
+python build_web.py
+```
+
+The script searches `/System/Library/Fonts` by default. Use `--font-dir` to point to a different copy of the fonts. Omit `--archive` for the smaller local collection. The script keeps faces with a mean overlap of at least 0.68 across 62 ink masks. This is a fit to known images, not a held-out score.
+
+The editor uses matching bold and italic faces where available and otherwise estimates the change from pairs of fonts. The serif direction was calibrated from 14 regular and 11 italic serif and sans-serif pairs. It also affects width.
 
 ### Export a new browser model
 
@@ -47,7 +65,7 @@ python -m http.server 8080 --bind 127.0.0.1 --directory runs/browser
 
 Add `--project` to `python export_web.py` to refresh `static/model.js` and the matching weights for Django. Visit [the local page](http://127.0.0.1:8080/) to try the separate static version. The offline file also works without the server. All editions require a browser with WebAssembly SIMD and Web Workers.
 
-With Google Chrome and the optional Python package `playwright` installed, run `python -m unittest -v test_web` after exporting. On this Mac, the offline browser model and PyTorch produced 99.47% mean ink-mask overlap across all 62 characters in all eight starting styles. This measures the fidelity of the export. For overlap with the original fonts, see the [held-out tests](benchmarks/README.md).
+With Google Chrome and the optional Python package `playwright` installed, run `python -m unittest -v test_web` after exporting. On this Mac, the offline browser model and PyTorch produced 99.32% mean ink-mask overlap across all 62 characters in eight named faces. This measures the fidelity of the export. For overlap with the original fonts, see the [held-out tests](benchmarks/README.md).
 
 ## Eight-reference model
 

@@ -1,6 +1,7 @@
 """Run the exported page offline in Chrome and compare it with the training checkpoint."""
 import base64
 import importlib.util
+import json
 from pathlib import Path
 import unittest
 
@@ -8,7 +9,6 @@ import numpy as np
 import torch
 
 from compare_original import load
-from export_web import FACES
 from paired import GlyphDecoder
 from prepare import CHARS
 
@@ -17,62 +17,121 @@ PAGE = Path("runs/browser/font-space.html")
 CHECKPOINT = Path("runs/paired-film/pairs/model.pt")
 
 
-@unittest.skipUnless(PAGE.exists() and CHECKPOINT.exists() and importlib.util.find_spec("playwright"),
-                     "Build the browser demo and install Playwright to run the Chrome comparison")
+@unittest.skipUnless(PAGE.exists() and importlib.util.find_spec("playwright"),
+                     "Build the browser demo and install Playwright to run the Chrome tests")
 class BrowserTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from playwright.sync_api import sync_playwright
+
+        catalog = Path("static/catalog.js").read_text().split("=", 1)[1].strip().removesuffix(";")
+        cls.catalog = json.loads(catalog)
+        cls.fonts = {name: np.array(values) for name, values in cls.catalog["fonts"].items()}
+        pw = cls.enterClassContext(sync_playwright())
+        cls.browser = pw.chromium.launch(channel="chrome")
+        cls.addClassCleanup(cls.browser.close)
+
+    def setUp(self):
+        self.page = self.browser.new_page(offline=True)
+        self.addCleanup(self.page.close)
+        self.page.goto(PAGE.resolve().as_uri())
+        self.page.wait_for_selector("#letters[aria-busy=false]")
+
+    def choose(self, label, name):
+        picker = self.page.get_by_role("combobox", name=label)
+        picker.fill(name)
+        picker.press("Enter")
+
+    def assert_style(self, expected):
+        np.testing.assert_allclose(self.page.evaluate("face.style"), expected, atol=1e-6)
+        sliders = self.page.locator("#dimensions input").evaluate_all("els => els.map(el => el.valueAsNumber)")
+        np.testing.assert_allclose(sliders, expected, atol=.0005)
+
+    def test_features_preserve_manual_edits_until_reset(self):
+        page = self.page
+        self.choose("Starting font", "geor")
+        regular = self.fonts["Georgia"]
+        self.assert_style(regular)
+        page.get_by_role("button", name="Italic").click()
+        italic = self.fonts["Georgia Italic"]
+        self.assert_style(italic)
+        page.get_by_role("slider", name="Dimension 40").fill("0.25")
+        edit = np.zeros(40)
+        edit[-1] = .25 - italic[-1]
+        self.assert_style(italic + edit)
+        page.get_by_role("button", name="Bold").click()
+        page.get_by_role("button", name="Serifs").click()
+        self.assert_style(self.fonts["Georgia Bold Italic"] + self.catalog["sans"] + edit)
+        page.get_by_role("button", name="Reset").click()
+        self.assert_style(regular)
+
+    def test_blending_uses_the_edit_and_keeps_both_endpoints_after_adoption(self):
+        page = self.page
+        self.choose("Starting font", "Times New Roman")
+        page.get_by_role("button", name="Italic").click()
+        first = self.fonts["Times New Roman Italic"]
+        second = self.fonts["Futura Medium"]
+        page.get_by_role("tab", name="Blend fonts").click()
+        self.choose("Second font", "futura")
+        fraction = page.locator("#fraction")
+        fraction.press("Home")
+        self.assert_style(first)
+        fraction.press("End")
+        self.assert_style(second)
+        fraction.fill("25")
+        blend = .75 * first + .25 * second
+        self.assert_style(blend)
+        page.get_by_role("tab", name="Edit font").click()
+        self.assert_style(first)
+        page.get_by_role("tab", name="Blend fonts").click()
+        page.get_by_role("button", name="Edit this blend").click()
+        self.assert_style(blend)
+        page.get_by_role("slider", name="Dimension 1", exact=True).fill("0.15")
+        page.get_by_role("tab", name="Blend fonts").click()
+        self.assert_style(blend)
+        self.choose("First font", "Verdana")
+        self.assert_style(.75 * self.fonts["Verdana"] + .25 * second)
+
     def test_explanation_is_inline_and_png_export_is_debug_only(self):
-        from playwright.sync_api import sync_playwright
+        page = self.page
+        self.assertTrue(page.get_by_role("heading", name="How it works").is_visible())
+        self.assertFalse(page.get_by_role("button", name="Save PNG").is_visible())
 
-        with sync_playwright() as pw:
-            browser = pw.chromium.launch(channel="chrome")
-            page = browser.new_page(offline=True)
-            url = PAGE.resolve().as_uri()
-            page.goto(url)
-            page.wait_for_selector("#letters[aria-busy=false]")
-            self.assertTrue(page.get_by_role("heading", name="How it works").is_visible())
-            self.assertFalse(page.get_by_role("button", name="Save PNG").is_visible())
+        page.goto(PAGE.resolve().as_uri() + "?debug=1")
+        page.get_by_label("Preview text").fill("OQ")
+        with page.expect_download() as download:
+            page.get_by_role("button", name="Save PNG").click()
+        self.assertEqual(download.value.suggested_filename, "font-space-OQ.png")
+        self.assertTrue(download.value.path().read_bytes().startswith(b"\x89PNG\r\n\x1a\n"))
 
-            page.goto(url + "?debug=1")
-            page.get_by_label("Preview text").fill("OQ")
-            with page.expect_download() as download:
-                page.get_by_role("button", name="Save PNG").click()
-            self.assertEqual(download.value.suggested_filename, "font-space-OQ.png")
-            self.assertTrue(download.value.path().read_bytes().startswith(b"\x89PNG\r\n\x1a\n"))
-            browser.close()
-
+    @unittest.skipUnless(CHECKPOINT.exists(), "The mask comparison requires the training checkpoint")
     def test_offline_masks_match_pytorch(self):
-        from playwright.sync_api import sync_playwright
-
-        checkpoint = load(CHECKPOINT)
-        net = GlyphDecoder(checkpoint).eval()
-        styles = checkpoint["styles"][list(FACES.values())]
+        net = GlyphDecoder(load(CHECKPOINT)).eval()
+        names = ["Times New Roman", "Georgia Italic", "Arial Black", "Courier New", "Futura Medium",
+                 "DIN Condensed Bold", "IBM Plex Sans", "Roboto Serif"]
+        styles = torch.tensor(np.stack([self.fonts[name] for name in names]), dtype=torch.float32)
         x = torch.cat([styles.repeat_interleave(len(CHARS), dim=0),
-                       torch.eye(len(CHARS)).repeat(len(FACES), 1)], dim=1)
+                       torch.eye(len(CHARS)).repeat(len(names), 1)], dim=1)
         with torch.inference_mode():
             expected = net(x).numpy() > 0
 
         masks = []
-        with sync_playwright() as pw:
-            browser = pw.chromium.launch(channel="chrome")
-            page = browser.new_page(offline=True)
-            page.goto(PAGE.resolve().as_uri())
-            for name in FACES:
-                page.get_by_role("button", name=name, exact=True).click()
-                page.wait_for_selector("#letters[aria-busy=false]", timeout=10000)
-                packed = page.evaluate("""chars => {
-                    let bytes = "";
-                    for (const c of chars) {
-                        const field = face.glyphs.get(c).field;
-                        for (let i = 0; i < field.length; i += 8) {
-                            let bits = 0;
-                            for (let j = 0; j < 8; j++) bits = bits * 2 + (field[i+j] > 0);
-                            bytes += String.fromCharCode(bits);
-                        }
+        for name in names:
+            self.choose("Starting font", name)
+            self.page.wait_for_selector("#letters[aria-busy=false]", timeout=10000)
+            packed = self.page.evaluate("""chars => {
+                let bytes = "";
+                for (const c of chars) {
+                    const field = face.glyphs.get(c).field;
+                    for (let i = 0; i < field.length; i += 8) {
+                        let bits = 0;
+                        for (let j = 0; j < 8; j++) bits = bits * 2 + (field[i+j] > 0);
+                        bytes += String.fromCharCode(bits);
                     }
-                    return btoa(bytes);
-                }""", CHARS)
-                masks.append(base64.b64decode(packed))
-            browser.close()
+                }
+                return btoa(bytes);
+            }""", CHARS)
+            masks.append(base64.b64decode(packed))
 
         actual = np.unpackbits(np.frombuffer(b"".join(masks), dtype="u1")).reshape(expected.shape)
         iou = (actual & expected).sum(1) / (actual | expected).sum(1).clip(min=1)

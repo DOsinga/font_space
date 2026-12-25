@@ -1,6 +1,7 @@
 """Build the offline demo and static site from the browser assets in Git."""
 from base64 import b64encode
 from pathlib import Path
+import re
 from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).parent
@@ -11,13 +12,16 @@ def write_site(out, name, model, data):
     out.mkdir(parents=True, exist_ok=True)
     template = (ROOT / "font_space.html").read_text()
     content = template.split("</script>", 1)[1].strip().replace("{{ static }}", "")
+    content = re.sub(r'(\.(?:css|js))\?v=\d+', r'\1', content)
     html = (ROOT / "web/standalone.html").read_text()
     html = html.replace("{{ content }}", content.replace('<link rel="stylesheet" href="style.css">', ""))
     css = (STATIC / "style.css").read_text()
     worker = (STATIC / "worker.js").read_text()
+    catalog = (STATIC / "catalog.js").read_text()
     app = (STATIC / "app.js").read_text()
     html = html.replace('<link rel="stylesheet" href="style.css">', f"<style>{css}</style>")
     html = html.replace('<script src="model.js"></script>', f"<script>{model}</script>")
+    html = html.replace('<script src="catalog.js"></script>', f"<script>{catalog}</script>")
     html = html.replace('<script src="app.js"></script>',
                         f'<script id="worker" type="text/plain">{worker}</script>\n  <script>{app}</script>')
     (out / name).write_bytes(data)
