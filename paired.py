@@ -23,14 +23,36 @@ VARIANTS = ("control", "pairs", "film", "both")
 DISTANCE_VARIANTS = ("sdf", "sdf-pairs")
 
 
+def widen(checkpoint, dimensions):
+    styles = checkpoint["styles"]
+    width = styles.shape[1]
+    extra = dimensions - width
+    if extra < 0:
+        raise ValueError("Cannot shrink an existing embedding")
+    if not extra:
+        return checkpoint
+    weights = checkpoint["decoder"].copy()
+    first = weights["0.weight"]
+    # Zero coordinates preserve the old prediction. Nonzero columns give them a gradient.
+    generator = torch.Generator().manual_seed(116)
+    columns = torch.rand(extra, first.shape[0], generator=generator)
+    columns = (2 * columns.T - 1) / math.sqrt(first.shape[1])
+    weights["0.weight"] = torch.cat([first[:, :width], columns, first[:, width:]], 1)
+    film = checkpoint.get("film")
+    if film is not None:
+        film = dict(film, weight=F.pad(film["weight"], (0, extra)))
+    return dict(checkpoint, styles=F.pad(styles, (0, extra)), decoder=weights, film=film)
+
+
 class GlyphDecoder(nn.Module):
     def __init__(self, checkpoint, film=False):
         super().__init__()
-        self.base = decoder()
+        self.dimensions = checkpoint["decoder"]["0.weight"].shape[1] - len(CHARS)
+        self.base = decoder(self.dimensions)
         self.base.load_state_dict(checkpoint["decoder"])
         self.film = None
         if checkpoint.get("film") is not None or film:
-            self.film = nn.Linear(40, 2 * (96 + 48 + 16))
+            self.film = nn.Linear(self.dimensions, 2 * (96 + 48 + 16))
             if checkpoint.get("film") is None:
                 nn.init.zeros_(self.film.weight)
                 nn.init.zeros_(self.film.bias)
@@ -40,7 +62,7 @@ class GlyphDecoder(nn.Module):
     def forward(self, x):
         if self.film is None:
             return self.base(x)
-        coefficients = self.film(x[:, :40]).split((192, 96, 32), 1)
+        coefficients = self.film(x[:, :self.dimensions]).split((192, 96, 32), 1)
         for i, layer in enumerate(self.base):
             if i in (6, 9, 12):
                 scale, offset = coefficients[(i - 6) // 3].chunk(2, 1)
@@ -112,7 +134,8 @@ def train(args, name, source, glyphs, split, device, fields=None):
         if not args.resume:
             raise FileExistsError(f"{latest} exists. Choose a new run directory or pass --resume.")
         ck = torch.load(latest, weights_only=True, map_location="cpu")
-        if ck["epochs"] != args.epochs or ck["variant"] != name or ck["source"] != str(args.source):
+        if (ck["epochs"] != args.epochs or ck["variant"] != name or ck["source"] != str(args.source)
+                or ck["styles"].shape != styles.weight.shape):
             raise ValueError("The run settings differ from the saved checkpoint")
         net.load_state_dict(GlyphDecoder(ck).state_dict())
         styles.load_state_dict({"weight": ck["styles"]})
@@ -124,12 +147,17 @@ def train(args, name, source, glyphs, split, device, fields=None):
     for epoch in range(start + 1, args.epochs + 1):
         t0 = time.monotonic()
         torch.manual_seed(1100 + epoch)
+        extra_rng = torch.Generator().manual_seed(4100 + epoch)
         plan, n = batches(pairs, singles, 900 + epoch)
         losses = []
         for step, ids in enumerate(plan, 1):
             i, j = torch.stack([ids // 62, ids % 62]).to(device)
             style = styles(i)
-            noise = torch.randn_like(style)
+            # Keep the original 40 coordinates on the control run's random stream.
+            noise = torch.randn_like(style[:, :40].contiguous())
+            if net.dimensions > 40:
+                extra = torch.randn(len(ids), net.dimensions - 40, generator=extra_rng)
+                noise = torch.cat([noise, extra.to(device)], 1)
             noise[n:2*n].copy_(noise[:n])
             z = net(torch.cat([style + 0.035 * noise, alphabet[j]], 1))
             if name in DISTANCE_VARIANTS:
@@ -158,7 +186,8 @@ def train(args, name, source, glyphs, split, device, fields=None):
             raise RuntimeError(f"Nonfinite loss in {name}, epoch {epoch}")
         metrics = evaluate(net, styles, alphabet, glyphs, test)
         elapsed += time.monotonic() - t0
-        record = dict(variant=name, epoch=epoch, epochs=args.epochs, source=str(args.source), elapsed=elapsed,
+        record = dict(variant=name, dimensions=net.dimensions, epoch=epoch, epochs=args.epochs,
+                      source=str(args.source), elapsed=elapsed,
                       loss=loss, pair_weight=weight, pairs_per_batch=n, **metrics)
         print(json.dumps(record), flush=True)
         model = dict(styles=styles.weight.detach().cpu(), decoder={k: v.cpu() for k,v in net.base.state_dict().items()},
@@ -176,12 +205,15 @@ def main():
     parser.add_argument("--source", type=Path, default=Path("runs/spatial-matched/model.pt"))
     parser.add_argument("--variants", choices=VARIANTS + DISTANCE_VARIANTS, nargs="+", default=VARIANTS)
     parser.add_argument("--epochs", type=int, default=3)
+    parser.add_argument("--dimensions", type=int, help="Expand the starting font vectors to this width")
     parser.add_argument("--device", default="auto")
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
     torch.set_num_threads(6)
     device = select_device(args.device)
     source = torch.load(args.source, weights_only=True, map_location="cpu")
+    if args.dimensions is not None:
+        source = widen(source, args.dimensions)
     glyphs = load_font_data(args.data)["glyphs"]
     if len(glyphs) != len(source["styles"]):
         parser.error("Use the original data for this checkpoint")

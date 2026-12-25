@@ -58,3 +58,28 @@ Skip the training commands for existing checkpoints. Add `--resume` to an interr
 For the Q-tail diagnostic, count ink near the bottom of Q outside a two-pixel expansion of the real O. The O is used to score predictions, even when it was withheld from the model. An eligible Q has at least eight pixels there and an O with at least 25 pixels. A complete miss has no overlap there. A false tail means the prediction has at least eight pixels in the region while the target has fewer. Both are proxies, particularly for decorative fonts.
 
 The equal-ink check ranks all pixels across eligible tail regions. For each model it keeps as many as the paired model predicted at 50% and recomputes pooled tail IoU. This diagnostic separates stronger confidence from more accurate placement. The paired intervals in `metrics.json` account for multiple letters from the same face. They describe variation over faces for one training run per variant and omit variation across seeds.
+
+## Wider font embeddings
+
+We expanded the 40 numbers per font to 128 and 256 after the first 12 epochs. The extra coordinates started at zero, with random weights connecting them to the decoder. That preserved the initial drawings and let the new coordinates learn. All three models then got the same three epochs of paired training. Each width ran once.
+
+| Numbers per font | Held-out letters | No close match | External, 12 references | External, 50 held out | Q-tail IoU | Tail misses |
+|---:|---:|---:|---:|---:|---:|---:|
+| 40 | 64.55% | 56.70% | 45.87% | 33.71% | 35.94% | 545 |
+| 128 | 64.60% | 56.76% | 50.56% | 32.76% | 35.96% | 556 |
+| 256 | 64.64% | 56.82% | 53.49% | 32.35% | 36.04% | 559 |
+
+With more numbers the model reproduced the 12 reference letters better but did worse on the other 50. This suggests overfitting when we fit a new font with the same 120 Adam steps. At 256 dimensions the loss on withheld letters was 1.36 percentage points, with an approximate 95% interval of 0.77 to 1.95 points across families. The 256-dimensional model beat the 40-dimensional one on 13 of 49 families.
+
+On a fixed sample of 32,768 held-out letters from familiar fonts, setting the extra coordinates to zero after training reduced overlap by 0.06 points for 128 and 0.12 for 256. The two new runs took 4 minutes 8 seconds and 5 minutes 7 seconds on the Mac, including validation. These results cover widening a trained model. Training at each width from scratch could give different results.
+
+To repeat the experiment, first run the paired comparison above. The scorer reuses its 40-dimensional checkpoint and test split. It fits fresh vectors for all three models on the same 12 letters per external font, with the decoder frozen.
+
+```sh
+data="$HOME/Library/Caches/font-completion/bernhardsson-fonts.hdf5"
+python paired.py "$data" runs/width/128 --variants pairs --dimensions 128
+python paired.py "$data" runs/width/256 --variants pairs --dimensions 256
+python score_width.py runs/width --device mps
+```
+
+Use `--device cpu` without Metal. The summary, per-letter scores and sample sheet go in `runs/width/results/`.

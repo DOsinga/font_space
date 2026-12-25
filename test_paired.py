@@ -3,12 +3,28 @@ import unittest
 import numpy as np
 import torch
 
-from paired import GlyphDecoder, PAIRS, batches, difference_loss, split_data
+from paired import GlyphDecoder, PAIRS, batches, difference_loss, split_data, widen
 from prepare import CHARS
 from train_spatial import decoder
 
 
 class PairedTrainingTest(unittest.TestCase):
+    def test_expanding_styles_preserves_all_letters_and_learns_new_dimensions(self):
+        torch.manual_seed(29)
+        base = decoder()
+        styles = torch.randn(62, 40)
+        source = {"decoder": base.state_dict(), "styles": styles}
+        letters = torch.eye(62)
+        expected = base(torch.cat([styles, letters], 1))
+        for width in (128, 256):
+            expanded = widen(source, width)
+            style = expanded["styles"].requires_grad_()
+            net = GlyphDecoder(expanded)
+            output = net(torch.cat([style, letters], 1))
+            torch.testing.assert_close(output, expected)
+            output.square().mean().backward()
+            self.assertTrue((style.grad[:, 40:].abs().sum(0) > 0).all())
+
     def test_paired_batches_keep_the_original_holdout(self):
         faces = 56443
         pairs, singles, test = split_data(faces)

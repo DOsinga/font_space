@@ -16,10 +16,10 @@ from train import select_device
 from train_original import BATCH, save
 
 
-def decoder():
-    # These widths give the decoder exactly the same parameter count as deep-fonts.
+def decoder(dimensions=40):
+    # At 40 dimensions these widths match the parameter count of deep-fonts.
     return nn.Sequential(
-        nn.Linear(102, 1056), nn.SiLU(),
+        nn.Linear(dimensions + 62, 1056), nn.SiLU(),
         nn.Linear(1056, 992), nn.SiLU(),
         nn.Linear(992, 96 * 64), nn.Unflatten(1, (96, 8, 8)), nn.SiLU(),
         nn.Conv2d(96, 192, 3, padding=1), nn.PixelShuffle(2), nn.SiLU(),
