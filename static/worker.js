@@ -23,6 +23,18 @@ async function initialize({wasm, weights, layers}) {
   if (offset !== weights.byteLength || index !== 7452672) throw Error("Unexpected model size");
 }
 
+function featureMap(size, channels, channel) {
+  const grid = new Float32Array(net.memory.buffer, net.features(size), (size + 2) ** 2 * channels);
+  const map = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const cell = (y + 1) * (size + 2) + x + 1;
+      map[y * size + x] = grid[cell * channels + channel];
+    }
+  }
+  return map;
+}
+
 self.onmessage = async ({data}) => {
   try {
     if (data.wasm) {
@@ -32,11 +44,16 @@ self.onmessage = async ({data}) => {
     }
     style.set(data.style);
     const result = new Float32Array(data.letters.length * 4096);
+    let maps;
     data.letters.forEach((letter, i) => {
       const ptr = net.predict(letter);
       result.set(new Float32Array(net.memory.buffer, ptr, 4096), i * 4096);
+      if (i === data.inspect) {
+        // These channels respond to strokes in Q. The next prediction reuses the grids.
+        maps = [featureMap(8, 96, 6), featureMap(16, 48, 2), featureMap(32, 16, 6)];
+      }
     });
-    self.postMessage(result, [result.buffer]);
+    self.postMessage({result, maps}, [result.buffer]);
   } catch (error) {
     self.postMessage({error: error.message});
   }

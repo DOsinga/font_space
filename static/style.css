@@ -142,7 +142,35 @@
 #font-space #letters[aria-busy=true] { opacity: .45 }
 #font-space .explanation { border-top: 1px solid var(--line); padding-top: 28px }
 #font-space .explanation h2 { margin: 0 0 16px }
+#font-space .explanation h3 { font-size: 19px; margin: 1.5em 0 .45em; letter-spacing: -.025em }
 #font-space .explanation p { max-width: 75ch; margin: 0 0 1em }
+#font-space .architecture { max-width: 860px; margin: 25px 0 }
+#font-space .stages {
+  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
+  column-gap: 24px; padding: 22px 10px 18px; border-block: 1px solid var(--line);
+  color: #565855; font-size: 13px; text-align: center; line-height: 1.5;
+}
+#font-space .stages > div { position: relative; --size: min(7.5vw, 88px) }
+#font-space .stages > div + div::before {
+  content: "→"; position: absolute; left: -12px; top: calc(var(--size) / 2);
+  transform: translate(-50%, -50%); font: 22px/1 system-ui; color: #757873;
+}
+#font-space .stages strong { display: block; font-size: 15px; color: #181916; margin: 10px 0 0 }
+#font-space .grid-map, #font-space #drawn-q, #font-space .source-q {
+  width: var(--size); height: var(--size); margin: 0 auto;
+}
+#font-space .source-q { display: grid; align-content: space-between; font: 500 calc(var(--size) * .55)/1 system-ui; color: #181916 }
+#font-space #font-values { width: 100% }
+#font-space .grid-map { image-rendering: pixelated; background: #e9edff }
+#font-space .grid-map[width="64"] { background: white; outline: 1px solid var(--line) }
+#font-space #drawn-q { background: var(--blue) }
+#font-space .architecture figcaption { max-width: 75ch; font-size: 14px; line-height: 1.5; margin-top: 12px; color: #565855 }
+@media (max-width: 770px) {
+  #font-space .stages { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; padding-inline: 0 }
+  #font-space .stages > div { --size: min(19vw, 84px) }
+  #font-space .stages > div:nth-child(4)::before { content: none }
+  #font-space .stages > div + div::before { left: -10px }
+}
 
 @media (max-height: 640px) and (min-height: 480px), (max-width: 770px) and (min-height: 480px) {
   #font-space .specimen { position: sticky; top: 0; z-index: 3 }

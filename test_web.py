@@ -150,6 +150,27 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(download.value.suggested_filename, "font-space-OQ.png")
         self.assertTrue(download.value.path().read_bytes().startswith(b"\x89PNG\r\n\x1a\n"))
 
+    @unittest.skipUnless(CHECKPOINT.exists(), "Feature maps require the training checkpoint")
+    def test_q_diagram_follows_the_font_when_previewing_other_letters(self):
+        self.page.get_by_label("Preview text").fill("abc")
+        self.choose("Starting font", "Arial Black")
+        self.page.wait_for_selector("#letters[aria-busy=false]")
+        maps = self.page.locator(".grid-map").evaluate_all("""canvases => canvases.map(c => {
+            const image = c.getContext("2d").getImageData(0, 0, c.width, c.height);
+            return Array.from(image.data.filter((_, i) => i % 4 === 3));
+        })""")
+        net = GlyphDecoder(load(CHECKPOINT)).base.eval()
+        style = torch.tensor(self.fonts["Arial Black"], dtype=torch.float32)
+        q = torch.eye(len(CHARS))[CHARS.index("Q")]
+        with torch.inference_mode():
+            a = net[:7](torch.cat([style, q])[None])
+            b = net[7:10](a)
+            c = net[10:13](b)
+            output = net[13:](c).sigmoid()
+        expected = [a[0, 6].relu(), b[0, 2].relu(), c[0, 6].relu(), output]
+        for pixels, feature in zip(maps, expected, strict=True):
+            self.assertGreater(np.corrcoef(pixels, feature.flatten().numpy())[0, 1], .95)
+
     @unittest.skipUnless(CHECKPOINT.exists(), "The mask comparison requires the training checkpoint")
     def test_offline_masks_match_pytorch(self):
         net = GlyphDecoder(load(CHECKPOINT)).eval()

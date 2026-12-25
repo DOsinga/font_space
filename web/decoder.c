@@ -68,9 +68,15 @@ static void expand(const float *input, const float *w, const float *bias, float 
     if (bias) silu(output, width * width * depth);
 }
 
+static float x[10 * 10 * 96], y[18 * 18 * 48], z[34 * 34 * 16];
+
+float *features(int size) {
+    return size == 8 ? x : size == 16 ? y : z;
+}
+
 float *predict(int letter) {
     static float a[1056], b[992], c[6144];
-    static float x[10 * 10 * 96], y[18 * 18 * 48], z[34 * 34 * 16], logits[64 * 64];
+    static float logits[64 * 64];
     for (int i = 0; i < 1056; i++)
         a[i] = net.b0[i] + net.w0[i][40 + letter] + dot(embedding, net.w0[i], 40);
     silu(a, 1056);

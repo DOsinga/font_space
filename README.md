@@ -59,7 +59,7 @@ Use the [paired model and dataset](benchmarks/README.md) with the project enviro
 ```sh
 mkdir -p runs
 clang --target=wasm32 -msimd128 -ffast-math -O3 -nostdlib \
-  -Wl,--no-entry,--export=weights,--export=style,--export=predict,--strip-all \
+  -Wl,--no-entry,--export=weights,--export=style,--export=predict,--export=features,--strip-all \
   web/decoder.c -o runs/decoder.wasm
 python export_web.py
 python -m http.server 8080 --bind 127.0.0.1 --directory runs/browser

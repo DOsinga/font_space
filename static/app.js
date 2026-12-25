@@ -131,7 +131,32 @@ function preview(target = face) {
 function alphabet() {
   if (face.glyphs.size !== model.chars.length) return;
   [...letters.children].forEach((canvas, i) => paint(canvas, model.chars[i], face.glyphs, "#171815", "letter"));
+  diagram(face.maps);
   letters.setAttribute("aria-busy", "false");
+}
+
+function diagram(maps) {
+  const bars = control("#font-values").getContext("2d");
+  bars.clearRect(0, 0, 160, 60);
+  bars.fillStyle = "#2c46e8";
+  const scale = 30 / Math.max(.001, ...face.style.map(Math.abs));
+  face.style.forEach((v, i) => bars.fillRect(i * 4, 30, 3, -v * scale));
+
+  const q = face.glyphs.get("Q");
+  const ink = q.field.map(v => 1 / (1 + Math.exp(-v)));
+  fontSpace.querySelectorAll(".grid-map").forEach((canvas, i) => {
+    const values = maps[i] ?? ink;
+    const peak = maps[i] ? Math.max(.001, ...values) : 1;
+    const ctx = canvas.getContext("2d");
+    const size = canvas.width;
+    ctx.clearRect(0, 0, size, size);
+    ctx.fillStyle = maps[i] ? "#2c46e8" : "#171815";
+    values.forEach((v, j) => {
+      ctx.globalAlpha = Math.max(0, v) / peak;
+      ctx.fillRect(j % size, Math.floor(j / size), 1, 1);
+    });
+  });
+  paint(control("#drawn-q"), "Q", face.glyphs, "#fffefa", "letter");
 }
 
 // Only one request can be in flight. A slider move supersedes any queued alphabet work.
@@ -145,12 +170,13 @@ function draw() {
   worker.onmessage = ({data}) => {
     if (data.error) return failed(data.error);
     drawing = false;
-    chars.forEach((c, i) => target.glyphs.set(c, glyph(data.subarray(i*4096, (i+1)*4096))));
+    chars.forEach((c, i) => target.glyphs.set(c, glyph(data.result.subarray(i*4096, (i+1)*4096))));
+    if (data.maps) target.maps = data.maps;
     if (save.disabled) preview(target);
     if (target === face && target.glyphs.size === model.chars.length) alphabet();
     draw();
   };
-  worker.postMessage({style: target.style, letters: chars.map(c => model.chars.indexOf(c))});
+  worker.postMessage({style: target.style, letters: chars.map(c => model.chars.indexOf(c)), inspect: chars.indexOf("Q")});
 }
 
 const catalog = Object.keys(studio.fonts).sort((a, b) => a.localeCompare(b));
@@ -520,7 +546,7 @@ async function start() {
     worker = new Worker(js);
     URL.revokeObjectURL(js);
   } else {
-    worker = new Worker(new URL("worker.js", base));
+    worker = new Worker(new URL("worker.js?v=2", base));
   }
   worker.onerror = failed;
   worker.onmessage = ({data}) => {
