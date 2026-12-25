@@ -31,7 +31,9 @@ Type up to 32 letters, digits or spaces. The model draws bitmaps and estimates s
 - **Edit font** starts with a searchable collection of 165 faces. Each of the 40 sliders controls one coordinate. The gray marks show the starting positions. Bold, Italic and Serifs change multiple coordinates while keeping your manual adjustments. Reset returns to the starting font.
 - **Blend fonts** interpolates between two sets of coordinates, initially the current edit and Arial Black. Choose **Edit this blend** to keep the result as the starting point for further edits.
 
-For debugging, append `?debug=1` to the URL to show Save PNG below the character set. It exports the words on the selected background at 2400 × 1000 pixels.
+Copy the page address to share the displayed font. The fragment after `#` stores the 40 coordinates as two base-62 characters each. Each step is 0.001 within the usual slider range (±1.25) and 0.005 beyond it. A shared blend opens in the editor. The blend settings, preview text and colors stay out of the link.
+
+For debugging, add `?debug=1` before the `#` in the URL to show Save PNG below the character set. It exports the words on the selected background at 2400 × 1000 pixels.
 
 This version runs the full 40-dimensional paired model. Each output channel has its own scale for 8-bit storage. A worker expands the weights to floats and evaluates the decoder using WebAssembly SIMD. It prioritizes the preview over the rest of the alphabet. The renderer interpolates the 64 × 64 predictions and uses the local slope to sharpen outlines. No text is sent to a server.
 

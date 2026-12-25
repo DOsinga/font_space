@@ -72,7 +72,8 @@ github: font_space
   <div class="explanation">
     <h2>How it works</h2>
     <p>A neural network learned to represent each of the 56,443 fonts in <a href="https://erikbern.com/2016/01/21/analyzing-50k-fonts-using-deep-neural-networks.html">Erik Bernhardsson’s dataset</a> with 40 numbers. The dataset contains images without font names. For the searchable collection, a separate set of 40 numbers was fitted to the letters and digits of each named font. The preview shows the network’s reconstruction.</p>
-    <p>Each slider changes one number. Bold and Italic change several at once, using the corresponding face in the same family when available. Otherwise the change is estimated from pairs of fonts. The Serifs button applies the average difference between related serif and sans-serif faces. It can also affect letter width.</p>
+    <p>Each slider changes one number. The page address stores all 40 values, so you can copy it to share the font or return to it later.</p>
+    <p>Bold and Italic change several values at once, using the corresponding face in the same family when available. Otherwise the change is estimated from pairs of fonts. The Serifs button applies the average difference between related serif and sans-serif faces. It can also affect letter width.</p>
     <p>Blending takes a weighted average of two sets of 40 numbers. The network draws each character from the resulting values on a 64 × 64 grid. The browser sharpens the edges as it enlarges the letters. Small details, such as the tail of a Q, can still disappear.</p>
   </div>
 
@@ -85,4 +86,4 @@ github: font_space
 </div>
 <script src="{{ static }}model.js"></script>
 <script src="{{ static }}catalog.js"></script>
-<script src="{{ static }}app.js?v=2"></script>
+<script src="{{ static }}app.js?v=3"></script>

@@ -157,15 +157,56 @@ const catalog = Object.keys(studio.fonts).sort((a, b) => a.localeCompare(b));
 const features = ["bold", "italic", "serifs"];
 const fraction = control("#fraction");
 const currentEdit = "Current edit";
-let base, settings, offsets, custom;
+let base, settings, offsets, custom, endpoints;
 let editing = true;
-const endpoints = [null, named("Arial Black")];
 
 function named(name) {
   return {
     name, vector: studio.fonts[name], family: name.replace(/( Bold)?( Italic)?$/, ""),
     bold: name.includes(" Bold"), italic: name.endsWith(" Italic"), serifs: studio.serifs.includes(name)
   };
+}
+
+const base62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+const midpoint = 62 * 62 / 2;
+
+function fontHash(vector) {
+  return vector.map(value => {
+    // Feature changes can push a slider beyond ±1.25. Use coarser steps out there.
+    const x = Number(Math.abs(value).toFixed(3));
+    const steps = x <= 1.25 ? x * 1000 : 1250 + (x - 1.25) * 200;
+    const code = midpoint + Math.sign(value) * Math.round(steps);
+    const n = Math.max(0, Math.min(62 * 62 - 1, code));
+    return base62[Math.floor(n / 62)] + base62[n % 62];
+  }).join("");
+}
+
+function loadFont() {
+  const hash = location.hash.slice(1);
+  custom = null;
+  endpoints = [null, named("Arial Black")];
+  fraction.value = fraction.defaultValue;
+  if (!/^[0-9A-Za-z]{80}$/.test(hash)) return selectFont(named("Times New Roman"));
+
+  const vector = hash.match(/../g).map(([a, b]) => {
+    const steps = base62.indexOf(a) * 62 + base62.indexOf(b) - midpoint;
+    const x = Math.abs(steps);
+    return Math.sign(steps) * (x <= 1250 ? x / 1000 : 1.25 + (x - 1250) / 200);
+  });
+
+  // The link holds only coordinates. Borrow the nearest face's feature settings.
+  let closest, distance = Infinity;
+  for (const name of catalog) {
+    const d = studio.fonts[name].reduce((sum, v, i) => sum + (v - vector[i]) ** 2, 0);
+    if (d < distance) {
+      closest = name;
+      distance = d;
+    }
+  }
+  const font = named(closest);
+  if (fontHash(font.vector) === hash) return selectFont(font);
+  custom = {...font, name: "Shared font", family: null, vector};
+  selectFont(custom);
 }
 
 function styledVector() {
@@ -314,7 +355,7 @@ function selectFont(font) {
   settings = {bold: base.bold, italic: base.italic, serifs: base.serifs};
   offsets = Array(40).fill(0);
   editName();
-  renderStyle();
+  changeMode(true);
 }
 
 function renderStyle() {
@@ -347,7 +388,12 @@ function renderStyle() {
   letters.setAttribute("aria-busy", "true");
   idle = false;
   clearTimeout(timer);
-  timer = setTimeout(() => { idle = true; draw(); }, 120);
+  timer = setTimeout(() => {
+    idle = true;
+    draw();
+    const hash = "#" + fontHash(vector);
+    if (location.hash !== hash) history.replaceState(history.state, "", hash);
+  }, 120);
   draw();
 }
 
@@ -384,7 +430,6 @@ control("#use-blend").onclick = () => {
   endpoints[0] ??= currentFont();
   endpoints[1] ??= currentFont();
   selectFont(custom);
-  changeMode(true);
   control("#edit").focus();
 };
 control("#reset").onclick = () => selectFont(base);
@@ -486,8 +531,8 @@ async function start() {
   worker.postMessage({wasm: decode(wasm), weights, layers: model.layers}, [weights]);
 }
 
-
-selectFont(named("Times New Roman"));
+window.addEventListener("hashchange", loadFont);
+loadFont();
 new ResizeObserver(() => {
   preview();
   alphabet();

@@ -42,8 +42,8 @@ class BrowserTest(unittest.TestCase):
         picker.fill(name)
         picker.press("Enter")
 
-    def assert_style(self, expected):
-        np.testing.assert_allclose(self.page.evaluate("face.style"), expected, atol=1e-6)
+    def assert_style(self, expected, atol=1e-6):
+        np.testing.assert_allclose(self.page.evaluate("face.style"), expected, atol=atol)
         sliders = self.page.locator("#dimensions input").evaluate_all("els => els.map(el => el.valueAsNumber)")
         np.testing.assert_allclose(sliders, expected, atol=.0005)
 
@@ -91,6 +91,52 @@ class BrowserTest(unittest.TestCase):
         self.assert_style(blend)
         self.choose("First font", "Verdana")
         self.assert_style(.75 * self.fonts["Verdana"] + .25 * second)
+
+    def test_shared_blend_opens_as_an_editable_font(self):
+        page = self.page
+        history = page.evaluate("history.length")
+        page.get_by_role("slider", name="Dimension 1", exact=True).press("Home")
+        page.get_by_role("slider", name="Dimension 40").press("End")
+        page.wait_for_selector("#letters[aria-busy=false]")
+        edit_url = page.url
+        edit = self.fonts["Times New Roman"].copy()
+        edit[0], edit[-1] = -1.25, 1.25
+
+        page.get_by_role("tab", name="Blend fonts").click()
+        page.locator("#fraction").fill("25")
+        page.wait_for_selector("#letters[aria-busy=false]")
+        blend_url = page.url
+        self.assertRegex(blend_url, r"#[a-zA-Z0-9]{80}$")
+        self.assertEqual(page.evaluate("history.length"), history)
+
+        page.reload()
+        page.wait_for_selector("#letters[aria-busy=false]")
+        expected = .75 * edit + .25 * self.fonts["Arial Black"]
+        self.assert_style(expected, atol=.0005)
+        self.assertEqual(page.url, blend_url)
+        page.get_by_role("slider", name="Dimension 40").fill("0")
+        page.wait_for_function("url => location.href !== url", arg=blend_url)
+        page.get_by_role("button", name="Reset").click()
+        page.wait_for_selector("#letters[aria-busy=false]")
+        self.assertEqual(page.url, blend_url)
+
+        page.goto(edit_url)
+        page.wait_for_function("face.style[0] === -1.25")
+        self.assert_style(edit, atol=.0005)
+        page.goto(edit_url[:-1] + "!")
+        page.wait_for_function("base.name === 'Times New Roman'")
+        self.assert_style(self.fonts["Times New Roman"])
+
+    def test_feature_change_beyond_slider_range_survives_reload(self):
+        page = self.page
+        page.get_by_role("slider", name="Dimension 1", exact=True).press("Home")
+        page.get_by_role("button", name="Italic").click()
+        page.wait_for_selector("#letters[aria-busy=false]")
+        extended = page.evaluate("face.style[0]")
+        self.assertLess(extended, -1.25)
+        page.reload()
+        page.wait_for_selector("#letters[aria-busy=false]")
+        self.assertAlmostEqual(page.evaluate("face.style[0]"), extended, delta=.0025)
 
     def test_explanation_is_inline_and_png_export_is_debug_only(self):
         page = self.page
