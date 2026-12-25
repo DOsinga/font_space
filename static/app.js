@@ -1,9 +1,10 @@
-const $ = selector => document.querySelector(selector);
-const sample = $("#sample"), editor = $("#text"), save = $("#save"), guides = $("#guides");
-const presets = $("#presets"), letters = $("#letters"), message = $("#status");
-const ranges = [...document.querySelectorAll("input[type=range]")];
+const fontSpace = document.getElementById("font-space");
+const control = selector => fontSpace.querySelector(selector);
+const sample = control("#sample"), editor = control("#text"), save = control("#save"), guides = control("#guides");
+const presets = control("#presets"), letters = control("#letters"), message = control("#status");
+const ranges = [...fontSpace.querySelectorAll("input[type=range]")];
 const names = Object.keys(model.faces);
-const palette = [...document.querySelectorAll(".palette button")];
+const palette = [...fontSpace.querySelectorAll(".palette button")];
 const thumbnails = new Map();
 let active = names[0], swatch = palette[0], text = editor.value;
 let face, worker, ready = false, drawing = false, idle = false, timer;
@@ -217,11 +218,11 @@ for (const c of model.chars) {
   letters.append(canvas);
 }
 for (const input of ranges) input.oninput = adjust;
-$("#reset").onclick = () => {
+control("#reset").onclick = () => {
   for (const input of ranges) input.value = 0;
   adjust();
 };
-$("#shuffle").onclick = () => {
+control("#shuffle").onclick = () => {
   const other = names.filter(name => name !== active);
   for (const input of ranges) input.value = Math.round(130 * Math.random() - 65);
   choose(other[Math.floor(Math.random() * other.length)]);
@@ -231,7 +232,7 @@ editor.oninput = () => {
   const allowed = s => s.replace(/[^A-Za-z0-9 ]/g, "");
   const clean = allowed(editor.value);
   const changed = clean !== editor.value;
-  $("#hint").textContent = changed ? "Use A–Z, a–z, digits and spaces" : "";
+  control("#hint").textContent = changed ? "Use A–Z, a–z, digits and spaces" : "";
   if (changed) {
     const next = allowed(editor.value.slice(0, pos)).length;
     editor.value = clean;
@@ -252,12 +253,11 @@ for (const button of palette) button.onclick = () => {
   swatch = button;
   swatch.setAttribute("aria-pressed", "true");
   for (const prop of ["--ink", "--background"]) {
-    $(".specimen").style.setProperty(prop, swatch.style.getPropertyValue(prop));
+    control(".specimen").style.setProperty(prop, swatch.style.getPropertyValue(prop));
   }
   preview();
 };
-$("#info").onclick = () => $("dialog").showModal();
-$("#close").onclick = () => $("dialog").close();
+save.hidden = new URLSearchParams(location.search).get("debug") !== "1";
 save.onclick = () => {
   const canvas = document.createElement("canvas");
   canvas.width = 2400;
@@ -292,7 +292,7 @@ function failed(error) {
 
 async function start() {
   const base = document.currentScript.src || document.baseURI;
-  const embedded = $("#weights");
+  const embedded = document.getElementById("weights");
   let weights;
   if (embedded) {
     weights = decode(embedded.textContent);
@@ -301,7 +301,7 @@ async function start() {
     if (!response.ok) throw Error("Model download failed");
     weights = await response.arrayBuffer();
   }
-  const script = $("#worker");
+  const script = document.getElementById("worker");
   if (script) {
     const js = URL.createObjectURL(new Blob([script.textContent], {type: "text/javascript"}));
     worker = new Worker(js);

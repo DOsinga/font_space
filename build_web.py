@@ -9,8 +9,10 @@ STATIC = ROOT / "static"
 
 def write_site(out, name, model, data):
     out.mkdir(parents=True, exist_ok=True)
-    html = (ROOT / "font_space.html").read_text().split("</script>", 1)[1].strip()
-    html = html.replace("{{ static }}", "")
+    template = (ROOT / "font_space.html").read_text()
+    content = template.split("</script>", 1)[1].strip().replace("{{ static }}", "")
+    html = (ROOT / "web/standalone.html").read_text()
+    html = html.replace("{{ content }}", content.replace('<link rel="stylesheet" href="style.css">', ""))
     css = (STATIC / "style.css").read_text()
     worker = (STATIC / "worker.js").read_text()
     app = (STATIC / "app.js").read_text()

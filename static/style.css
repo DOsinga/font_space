@@ -1,15 +1,10 @@
-* { box-sizing: border-box }
-:root {
+#font-space {
   --blue: #2c46e8;
-  --line: #dedfdb;
-  --muted: #656661;
-  font: 16px/1.35 "Helvetica Neue", Helvetica, Arial, sans-serif;
-  color: #171815;
-  background: #fafaf7;
+  --line: #d3d4d0;
 }
-body { width: min(91%, 1240px); margin: 0 auto; padding-bottom: 32px }
-button, input { font: inherit; color: inherit; padding: 0; border: 0; background: none }
-button {
+#font-space *, #font-space *::before, #font-space *::after { box-sizing: border-box }
+#font-space button, #font-space input { font: inherit; color: inherit; padding: 0; border: 0; background: none }
+#font-space button {
   cursor: pointer;
   display: inline-flex;
   gap: 8px;
@@ -20,23 +15,14 @@ button {
   min-height: 36px;
   white-space: nowrap;
 }
-button:disabled { opacity: .55; cursor: default }
-button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid var(--blue); outline-offset: 4px }
-svg { flex-shrink: 0; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
-canvas { display: block }
-h1, h2, p { margin: 0 }
-header, footer, .brand, .toolbar, .section-title, .palette, .editor { display: flex; align-items: center }
-header { gap: 28px; min-height: 96px }
-.brand { gap: 10px }
-.brand svg { width: 34px; height: 34px; color: var(--blue) }
-h1 { font-size: 29px; font-weight: 650; letter-spacing: -.06em; white-space: nowrap }
-header p { color: var(--muted); font-size: 14px; letter-spacing: -.012em; padding-left: 26px; border-left: 1px solid #d5d6d1 }
-#info { margin-left: auto }
-#info span:last-child { display: none }
-#info:hover, .section-title button:hover, a:hover { color: var(--blue) }
-#save { color: white; background: #181916; border-radius: 7px; padding: 0 17px; height: 42px }
-#save:hover:enabled { background: var(--blue) }
-.specimen {
+#font-space button:disabled { opacity: .55; cursor: default }
+#font-space button:focus-visible, #font-space a:focus-visible, #font-space input:focus-visible { outline: 3px solid var(--blue); outline-offset: 4px }
+#font-space svg { flex-shrink: 0; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+#font-space canvas { display: block }
+#font-space .toolbar, #font-space .section-title, #font-space .palette, #font-space .editor { display: flex; align-items: center }
+#font-space .section-title button:hover { color: var(--blue) }
+#font-space #save { color: white; background: #181916; border-radius: 7px; padding: 0 17px; height: 42px }
+#font-space .specimen {
   --ink: #fffefa;
   --background: var(--blue);
   position: relative;
@@ -46,41 +32,41 @@ header p { color: var(--muted); font-size: 14px; letter-spacing: -.012em; paddin
   box-shadow: inset 0 0 0 1px #0000000a;
   overflow: hidden;
 }
-.toolbar { gap: 24px; padding: 22px 30px 0 }
-.editor { width: min(30%, 238px); gap: 10px; height: 36px; border-bottom: 1px solid color-mix(in srgb, currentColor 50%, transparent) }
-.editor:focus-within, .editor:hover { border-bottom-color: currentColor }
-.editor input { width: 100%; min-width: 0; height: 36px; outline: 0; border-radius: 0; font-size: 16px }
-.editor input::placeholder { color: inherit; opacity: .8 }
-.specimen button:focus-visible { outline-color: currentColor }
-#guides { margin-left: auto; font-size: 14px; gap: 8px }
-#guides[aria-pressed=false] svg { opacity: .5 }
-#guides[aria-pressed=false] span { text-decoration: line-through }
-.palette { gap: 14px; padding-left: 25px; border-left: 1px solid color-mix(in srgb, currentColor 40%, transparent) }
-.palette button {
+#font-space .toolbar { gap: 24px; padding: 22px 30px 0 }
+#font-space .editor { width: min(30%, 238px); gap: 10px; height: 36px; border-bottom: 1px solid color-mix(in srgb, currentColor 50%, transparent) }
+#font-space .editor:focus-within, #font-space .editor:hover { border-bottom-color: currentColor }
+#font-space .editor input { width: 100%; min-width: 0; height: 36px; outline: 0; border-radius: 0; font-size: 16px }
+#font-space .editor input::placeholder { color: inherit; opacity: .8 }
+#font-space .specimen button:focus-visible { outline-color: currentColor }
+#font-space #guides { margin-left: auto; font-size: 14px; gap: 8px }
+#font-space #guides[aria-pressed=false] svg { opacity: .5 }
+#font-space #guides[aria-pressed=false] span { text-decoration: line-through }
+#font-space .palette { gap: 14px; padding-left: 25px; border-left: 1px solid color-mix(in srgb, currentColor 40%, transparent) }
+#font-space .palette button {
   position: relative;
   width: 21px; height: 21px; min-height: 0;
   border-radius: 50%;
   background: var(--background);
   border: 1px solid #8885;
 }
-.palette button::before { content: ""; position: absolute; inset: -6px }
-.palette button[aria-pressed=true] { border-color: currentColor }
-.palette button[aria-pressed=true]::after {
+#font-space .palette button::before { content: ""; position: absolute; inset: -6px }
+#font-space .palette button[aria-pressed=true] { border-color: currentColor }
+#font-space .palette button[aria-pressed=true]::after {
   content: ""; width: 8px; height: 4px;
   border-left: 1.75px solid currentColor; border-bottom: 1.75px solid currentColor;
   transform: translateY(-1px) rotate(-45deg);
 }
-#sample { width: 100%; height: clamp(270px, 26.4vw, 359px); cursor: text }
-#hint { position: absolute; top: 62px; left: 30px; font-size: 12px }
-#status, noscript { position: absolute; inset: 52% 12px auto; text-align: center; font-size: 16px }
-[hidden] { display: none !important }
-.controls { display: grid; grid-template-columns: 1.18fr 1fr; gap: clamp(44px, 7.5vw, 128px); margin: 32px 0 44px }
-.section-title { justify-content: space-between; margin-bottom: 17px; min-height: 36px }
-h2 { font-size: 21px; letter-spacing: -.04em; font-weight: 600 }
-.section-title button, .section-title span { font-size: 14px; color: #52544f; gap: 6px }
-.section-title svg { width: 17px; height: 17px }
-#presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px }
-#presets button {
+#font-space #sample { width: 100%; height: clamp(260px, 25vw, 340px); cursor: text }
+#font-space #hint { position: absolute; top: 62px; left: 30px; font-size: 12px }
+#font-space #status, #font-space noscript { position: absolute; inset: 52% 12px auto; text-align: center; font-size: 16px }
+#font-space [hidden] { display: none !important }
+#font-space .controls { display: grid; grid-template-columns: 1.18fr 1fr; gap: clamp(44px, 7.5vw, 128px); margin: 32px 0 44px }
+#font-space .section-title { justify-content: space-between; margin-bottom: 17px; min-height: 36px }
+#font-space .section-title h2 { margin: 0; font-size: 21px; letter-spacing: -.04em; font-weight: 600 }
+#font-space .section-title button, #font-space .section-title span { font-size: 14px; color: #52544f; gap: 6px }
+#font-space .section-title svg { width: 17px; height: 17px }
+#font-space #presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px }
+#font-space #presets button {
   flex-direction: column;
   position: relative;
   gap: 5px;
@@ -93,88 +79,62 @@ h2 { font-size: 21px; letter-spacing: -.04em; font-weight: 600 }
   border: 1px solid #d9dad5;
   background: white;
 }
-#presets button:hover { border-color: #9c9eac }
-#presets button[aria-pressed=true] { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); color: var(--blue); background: #eef0ff }
-#presets canvas { width: 85%; height: 50px }
-.adjust { display: flex; flex-direction: column }
-#sliders { flex: 1; display: flex; flex-direction: column; justify-content: space-between; padding: 3px 0 }
-#sliders div { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px }
-#sliders label { font-size: 15px; letter-spacing: -.01em; font-weight: 500 }
-output { font: 13px/1.25 ui-monospace, Menlo, monospace; color: var(--blue); font-variant-numeric: tabular-nums }
-input[type=range] {
+#font-space #presets button:hover { border-color: #9c9eac }
+#font-space #presets button[aria-pressed=true] { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); color: var(--blue); background: #eef0ff }
+#font-space #presets canvas { width: 85%; height: 50px }
+#font-space .adjust { display: flex; flex-direction: column }
+#font-space #sliders { flex: 1; display: flex; flex-direction: column; justify-content: space-between; padding: 3px 0 }
+#font-space #sliders div { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px }
+#font-space #sliders label { font-size: 15px; letter-spacing: -.01em; font-weight: 500 }
+#font-space output { font: 13px/1.25 ui-monospace, Menlo, monospace; color: var(--blue); font-variant-numeric: tabular-nums }
+#font-space input[type=range] {
   --fill: linear-gradient(to right,#d4d5d1 var(--low), var(--blue) var(--low) var(--high), #d4d5d1 var(--high));
   margin: 0; width: 100%; height: 26px; grid-column: 1/-1;
   background: var(--fill) 50% 50% / calc(100% - 14px) 3px no-repeat;
   cursor: pointer; appearance: none; touch-action: pan-y;
 }
-input[type=range]::-webkit-slider-thumb { appearance: none; background: var(--blue); width: 18px; height: 18px; border-radius: 50%; box-shadow: 0 0 0 3px #fafaf7 }
-input[type=range]::-moz-range-thumb { background: var(--blue); width: 18px; height: 18px; border: none; border-radius: 50%; box-shadow: 0 0 0 3px #fafaf7 }
-.alphabet { border-top: 1px solid var(--line); padding: 27px 0 37px }
-#letters { display: grid; grid-template-columns: repeat(13, 1fr); row-gap: 12px; min-height: 100px }
-#letters canvas { width: 100%; aspect-ratio: 1.28 }
-#letters[aria-busy=true] { opacity: .45 }
-footer { justify-content: space-between; color: var(--muted); font-size: 13px; padding-top: 23px; border-top: 1px solid var(--line) }
-a { color: inherit; text-underline-offset: .18em }
-dialog { width: min(500px, 92%); border: none; color: inherit; border-radius: 14px; padding: 36px; background: #fafaf7 }
-dialog::backdrop { background: #10122270 }
-dialog h2 { font-size: 26px; margin-right: 36px }
-dialog p { margin-top: 1em; line-height: 1.5 }
-dialog a { color: var(--blue) }
-#close { position: absolute; right: 20px; top: 20px; width: 36px }
-#close svg { width: 22px; height: 22px }
-@media (max-width: 900px) {
-  header p { display: none }
-  header { min-height: 80px }
-  .controls { gap: 36px; grid-template-columns: 1.25fr 1fr; margin-top: 24px }
-  #presets { gap: 7px }
-  #presets button { height: 89px }
-  #presets canvas { height: 44px }
-  #sliders { padding: 0 }
-  #sample { height: 32vw }
+#font-space input[type=range]::-webkit-slider-thumb { appearance: none; background: var(--blue); width: 18px; height: 18px; border-radius: 50%; box-shadow: 0 0 0 2px #fff }
+#font-space input[type=range]::-moz-range-thumb { background: var(--blue); width: 18px; height: 18px; border: none; border-radius: 50%; box-shadow: 0 0 0 2px #fff }
+#font-space .alphabet { border-top: 1px solid var(--line); padding: 27px 0 37px }
+#font-space #letters { display: grid; grid-template-columns: repeat(13, 1fr); row-gap: 12px; min-height: 100px }
+#font-space #letters canvas { width: 100%; aspect-ratio: 1.28 }
+#font-space #letters[aria-busy=true] { opacity: .45 }
+#font-space .explanation { border-top: 1px solid var(--line); padding-top: 28px }
+#font-space .explanation h2 { margin: 0 0 16px }
+#font-space .explanation p { max-width: 75ch; margin: 0 0 1em }
+@media (max-width: 950px) {
+  #font-space .controls { gap: 36px; grid-template-columns: 1.25fr 1fr; margin-top: 24px }
+  #font-space #presets { gap: 7px }
+  #font-space #presets button { height: 89px }
+  #font-space #presets canvas { height: 44px }
+  #font-space #sliders { padding: 0 }
+  #font-space #sample { height: 30vw }
 }
-@media (max-width: 700px) {
-  body { width: 92.5% }
-  header { gap: 14px; min-height: 72px }
-  h1 { font-size: 23px }
-  .brand { gap: 6px }
-  .brand svg { width: 24px; height: 24px }
-  #info, #save { font-size: 13px }
-  #save { padding: 0 11px; height: 37px; gap: 5px }
-  #save svg { width: 15px }
-  .specimen { border-radius: 10px }
-  .toolbar { padding: 12px 16px 0; gap: 16px }
-  .editor { width: min(44%, 195px); gap: 6px }
-  .palette { gap: 11px; padding-left: 15px }
-  .palette button { width: 21px; height: 21px }
-  #guides span { position: absolute; clip-path: inset(100%); width: 1px; overflow: hidden }
-  #sample { height: clamp(164px, 40vw, 240px) }
-  #hint { top: 52px; left: 16px }
-  .controls { grid-template-columns: 1fr; gap: 22px; margin: 19px 0 26px }
-  .section-title { margin-bottom: 10px }
-  h2 { font-size: 20px }
-  #presets button { height: 78px; gap: 2px; font-size: 12px }
-  #presets canvas { height: 39px }
-  #sliders { gap: 11px }
-  #sliders div { gap: 2px }
-  .alphabet { padding-top: 17px }
-  #letters { grid-template-columns: repeat(7, 1fr) }
-  #letters canvas { aspect-ratio: 1 }
-  footer { font-size: 12px }
-  dialog { padding: 26px }
+@media (max-width: 760px) {
+  #font-space .specimen { border-radius: 10px }
+  #font-space .toolbar { padding: 12px 16px 0; gap: 16px }
+  #font-space .editor { width: min(44%, 195px); gap: 6px }
+  #font-space .palette { gap: 11px; padding-left: 15px }
+  #font-space .palette button { width: 21px; height: 21px }
+  #font-space #guides span { position: absolute; clip-path: inset(100%); width: 1px; overflow: hidden }
+  #font-space #sample { height: clamp(164px, 40vw, 240px) }
+  #font-space #hint { top: 52px; left: 16px }
+  #font-space .controls { grid-template-columns: 1fr; gap: 22px; margin: 19px 0 26px }
+  #font-space .section-title { margin-bottom: 10px }
+  #font-space .section-title h2 { font-size: 20px }
+  #font-space #presets button { height: 78px; gap: 2px; font-size: 12px }
+  #font-space #presets canvas { height: 39px }
+  #font-space #sliders { gap: 11px }
+  #font-space #sliders div { gap: 2px }
+  #font-space .alphabet { padding-top: 17px }
+  #font-space #letters { grid-template-columns: repeat(7, 1fr) }
+  #font-space #letters canvas { aspect-ratio: 1 }
 }
 @media (max-width: 400px) {
-  header { gap: 11px }
-  h1 { font-size: 21px }
-  #save { padding: 0 9px }
-  #info, #save { font-size: 12px }
-  .toolbar { gap: 10px }
-  .palette { gap: 10px; padding-left: 10px }
-  .brand svg { width: 22px }
-  .section-title button { font-size: 13px }
+  #font-space .toolbar { gap: 10px }
+  #font-space .palette { gap: 10px; padding-left: 10px }
+  #font-space .section-title button { font-size: 13px }
 }
 @media (max-width: 370px) {
-  #info span:first-child { display: none }
-  #info span:last-child { display: inline }
-  #save svg { display: none }
-  .editor { width: 38% }
+  #font-space .editor { width: 38% }
 }

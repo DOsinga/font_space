@@ -20,6 +20,26 @@ CHECKPOINT = Path("runs/paired-film/pairs/model.pt")
 @unittest.skipUnless(PAGE.exists() and CHECKPOINT.exists() and importlib.util.find_spec("playwright"),
                      "Build the browser demo and install Playwright to run the Chrome comparison")
 class BrowserTest(unittest.TestCase):
+    def test_explanation_is_inline_and_png_export_is_debug_only(self):
+        from playwright.sync_api import sync_playwright
+
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(channel="chrome")
+            page = browser.new_page(offline=True)
+            url = PAGE.resolve().as_uri()
+            page.goto(url)
+            page.wait_for_selector("#letters[aria-busy=false]")
+            self.assertTrue(page.get_by_role("heading", name="How it works").is_visible())
+            self.assertFalse(page.get_by_role("button", name="Save PNG").is_visible())
+
+            page.goto(url + "?debug=1")
+            page.get_by_label("Preview text").fill("OQ")
+            with page.expect_download() as download:
+                page.get_by_role("button", name="Save PNG").click()
+            self.assertEqual(download.value.suggested_filename, "font-space-OQ.png")
+            self.assertTrue(download.value.path().read_bytes().startswith(b"\x89PNG\r\n\x1a\n"))
+            browser.close()
+
     def test_offline_masks_match_pytorch(self):
         from playwright.sync_api import sync_playwright
 

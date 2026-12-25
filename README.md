@@ -24,9 +24,11 @@ Keep training output in `runs/`. The checkpoints, datasets and standalone bundle
 
 ## Font Space in the browser
 
-Edit the markup in `font_space.html` and the JavaScript and CSS in `static/`. The browser fetches 7.51 MB of weights once per page load, subject to caching. The filename changes when the weights change.
+Edit the shared project content in `font_space.html` and the JavaScript and CSS in `static/`. Django supplies the normal douwe.com page layout. The offline and static builds wrap the same content in `web/standalone.html`. The browser fetches 7.51 MB of weights once per page load, subject to caching. The filename changes when the weights change.
 
-Type up to 32 letters, digits or spaces. Pick a style and move the weight, width and slant sliders. Shuffle chooses another starting style and three slider settings. Reset centers the sliders on the selected style. Save PNG exports the words on the selected background at 2400 × 1000 pixels. The model generates bitmaps and estimates spacing from their ink bounds. It can still leave gaps in thin strokes.
+Type up to 32 letters, digits or spaces. Pick a style and move the weight, width and slant sliders. Shuffle chooses another starting style and three slider settings. Reset centers the sliders on the selected style. The model generates bitmaps and estimates spacing from their ink bounds. It can still leave gaps in thin strokes.
+
+For debugging, append `?debug=1` to the URL to show Save PNG below the character set. It exports the words on the selected background at 2400 × 1000 pixels.
 
 This version runs the full 40-dimensional paired model. Each output channel has its own scale for 8-bit storage. A worker expands the weights to floats and evaluates the decoder using WebAssembly SIMD. It prioritizes the preview over the rest of the alphabet. The renderer interpolates the 64 × 64 predictions and uses the local slope to sharpen outlines. No text is sent to a server.
 

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Font Space · An interactive type experiment</title>
+  <meta name="description" content="Draw your own words with a neural network trained on 56,443 fonts. Pick a starting style, then change its weight, width and slant.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath fill='%232f47e8' d='M9 2h27l-2 8H7zm-3 11h20l-2 8H4zM3 24h9l-2 9H1z'/%3E%3C/svg%3E">
+  <style>
+    * { box-sizing: border-box }
+    body { width: min(91%, 1240px); margin: 0 auto; padding-bottom: 32px; color: #171815; background: #fafaf7; font: 16px/1.5 "Helvetica Neue", Helvetica, Arial, sans-serif }
+    header, footer, .brand { display: flex; align-items: center }
+    header { gap: 28px; min-height: 96px }
+    .brand { gap: 10px }
+    .brand svg { width: 34px; height: 34px; color: #2c46e8 }
+    h1 { margin: 0; font-size: 29px; letter-spacing: -.06em; white-space: nowrap }
+    header p { color: #656661; font-size: 14px; padding-left: 26px; border-left: 1px solid #d5d6d1 }
+    footer { justify-content: space-between; color: #656661; font-size: 13px; padding-top: 23px; margin-top: 40px; border-top: 1px solid #dedfdb }
+    a { color: inherit; text-underline-offset: .18em }
+    a:hover { color: #2c46e8 }
+    @media (max-width: 700px) {
+      body { width: 92.5% }
+      header { min-height: 72px }
+      header p { display: none }
+      h1 { font-size: 23px }
+      .brand svg { width: 24px; height: 24px }
+    }
+  </style>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 36 36" aria-hidden="true"><path fill="currentColor" stroke="none" d="M9 2h27l-2 8H7zm-3 11h20l-2 8H4zM3 24h9l-2 9H1z"/></svg>
+      <h1>Font Space</h1>
+    </div>
+    <p>A neural network trained on 56,443 fonts</p>
+  </header>
+  <main>
+    {{ content }}
+  </main>
+  <footer>
+    <span>Font Space by <a href="https://douwe.com/">Douwe Osinga</a></span>
+    <a href="https://github.com/DOsinga/font_space">Source on GitHub</a>
+  </footer>
+</body>
+</html>
