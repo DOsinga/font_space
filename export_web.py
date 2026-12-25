@@ -4,18 +4,16 @@ from base64 import b64encode
 from hashlib import sha256
 import json
 from pathlib import Path
-from zipfile import ZIP_DEFLATED, ZipFile
 
 import torch
 
+from build_web import STATIC, write_site
 from compare_original import CACHE, load
 from embed import load_font_data
 from export_explorer import learn_axes
 from paired import GlyphDecoder
 from prepare import CHARS
 
-ROOT = Path(__file__).parent
-STATIC = ROOT / "static"
 FACES = {"Serif": 28652, "Sans": 4977, "Italic": 52080, "Bold": 56120,
          "Narrow": 22999, "Square": 51337, "Wide": 37761, "Oblique": 24323}
 
@@ -43,36 +41,6 @@ def pack(checkpoint, axes):
     return dict(chars=CHARS, layers=layers, faces=faces, axes=axes.tolist()), data
 
 
-def write_site(out, wasm, metadata, data, project):
-    out.mkdir(parents=True, exist_ok=True)
-    name = f"font-space-{sha256(data).hexdigest()[:12]}.bin"
-    metadata["weights"] = name
-    config = json.dumps(metadata, separators=(",", ":"))
-    model = f'const model = {config};\nconst wasm = "{b64encode(wasm).decode("ascii")}";\n'
-    if project:
-        (STATIC / name).write_bytes(data)
-        (STATIC / "model.js").write_text(model)
-
-    html = (ROOT / "font_space.html").read_text().split("</script>", 1)[1].strip()
-    html = html.replace("{{ static }}", "")
-    css = (STATIC / "style.css").read_text()
-    worker = (STATIC / "worker.js").read_text()
-    app = (STATIC / "app.js").read_text()
-    html = html.replace('<link rel="stylesheet" href="style.css">', f"<style>{css}</style>")
-    html = html.replace('<script src="model.js"></script>', f"<script>{model}</script>")
-    html = html.replace('<script src="app.js"></script>',
-                        f'<script id="worker" type="text/plain">{worker}</script>\n  <script>{app}</script>')
-    (out / name).write_bytes(data)
-    (out / "index.html").write_text(html)
-    with ZipFile(out / "font-space-site.zip", "w", ZIP_DEFLATED) as archive:
-        for file in ("index.html", name):
-            archive.write(out / file, file)
-    payload = b64encode(data).decode("ascii")
-    inline = f'<script id="weights" type="application/octet-stream">{payload}</script>'
-    (out / "font-space.html").write_text(html.replace("</head>", inline + "\n</head>"))
-    print(f"{out} · {len(data):,} bytes of weights · {len(wasm):,} bytes of WebAssembly")
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkpoint", type=Path, default=Path("runs/paired-film/pairs/model.pt"))
@@ -84,7 +52,16 @@ def main():
     torch.set_num_threads(6)
     checkpoint = load(args.checkpoint)
     _, axes = learn_axes(checkpoint["styles"], load_font_data(args.data)["glyphs"])
-    write_site(args.out, args.wasm.read_bytes(), *pack(checkpoint, axes), args.project)
+    metadata, data = pack(checkpoint, axes)
+    wasm = args.wasm.read_bytes()
+    name = f"font-space-{sha256(data).hexdigest()[:12]}.bin"
+    metadata["weights"] = name
+    config = json.dumps(metadata, separators=(",", ":"))
+    model = f'const model = {config};\nconst wasm = "{b64encode(wasm).decode("ascii")}";\n'
+    if args.project:
+        (STATIC / name).write_bytes(data)
+        (STATIC / "model.js").write_text(model)
+    write_site(args.out, name, model, data)
 
 
 if __name__ == "__main__":

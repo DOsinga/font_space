@@ -1,5 +1,21 @@
 # Font Space
 
+A neural network trained on 56,443 fonts draws letters in your browser. Each font is represented by 40 numbers. Type a word and change the weight, width and slant to see how those numbers affect the shapes.
+
+## Try it locally
+
+The trained browser model is included. All you need to build the demo is Python 3 and its standard library.
+
+```sh
+git clone https://github.com/DOsinga/font_space.git
+cd font_space
+python3 build_web.py
+```
+
+Open `runs/browser/font-space.html` in a browser with WebAssembly SIMD and Web Workers. To host it yourself, unzip `runs/browser/font-space-site.zip` into a static web directory. Keep `index.html` and the matching `.bin` file together.
+
+## Experiments
+
 This repository contains the font completion experiments, browser demos and a reproduction of Erik Bernhardsson’s 50,000-font experiment. The [benchmark notes](benchmarks/README.md) cover the full training runs, paired-letter loss, FiLM and tests on unfamiliar fonts. The [signed-distance experiment](benchmarks/distance.md) compares learning letter contours with sharpening the pixel model at render time.
 
 This is an independent Git repository inside `djangosite/projects/font_space`. Django discovers `font_space.html` and serves the project at `/projects/font_space`. Its assets in `static/` include the 40-dimensional browser model. The site needs no PyTorch installation or training data. The training scripts and standalone exports also work outside Django.
@@ -8,15 +24,13 @@ Keep training output in `runs/`. The checkpoints, datasets and standalone bundle
 
 ## Font Space in the browser
 
-To preview the Django page, run the usual Uvicorn server from the site root and visit [Font Space](http://127.0.0.1:8000/projects/font_space). Edit the markup in `font_space.html` and the JavaScript and CSS in `static/`. The browser fetches 7.51 MB of weights once per page load, subject to caching. The filename changes when the weights change.
-
-For the offline version, open `runs/browser/font-space.html` directly. To host the demo separately, unzip `runs/browser/font-space-site.zip` into a static web directory. Keep `index.html` and the matching `.bin` file together.
+Edit the markup in `font_space.html` and the JavaScript and CSS in `static/`. The browser fetches 7.51 MB of weights once per page load, subject to caching. The filename changes when the weights change.
 
 Type up to 32 letters, digits or spaces. Pick a style and move the weight, width and slant sliders. Shuffle chooses another starting style and three slider settings. Reset centers the sliders on the selected style. Save PNG exports the words on the selected background at 2400 × 1000 pixels. The model generates bitmaps and estimates spacing from their ink bounds. It can still leave gaps in thin strokes.
 
 This version runs the full 40-dimensional paired model. Each output channel has its own scale for 8-bit storage. A worker expands the weights to floats and evaluates the decoder using WebAssembly SIMD. It prioritizes the preview over the rest of the alphabet. The renderer interpolates the 64 × 64 predictions and uses the local slope to sharpen outlines. No text is sent to a server.
 
-### Build the browser files
+### Export a new browser model
 
 Use the [paired model and dataset](benchmarks/README.md) with the project environment active. Put LLVM Clang with the WebAssembly target and `wasm-ld` on your path. From the repository root run
 
