@@ -69,9 +69,9 @@ github: font_space
 
   <div class="explanation">
     <h2>How it works</h2>
-    <p>I took the 56,443 fonts from <a href="https://erikbern.com/2016/01/21/analyzing-50k-fonts-using-deep-neural-networks.html">Erik Bernhardsson’s experiment</a> and hid one in ten letters and digits. I trained a neural network to draw the rest, giving it just 40 numbers per font and the character to draw. Then I checked how well it could draw the ones I’d hidden.</p>
-    <p>Try typing OQ above. In some fonts the only difference between the two letters is a small tail. The network could get almost every pixel right and still leave it out. So I also asked it to learn the difference between pairs of letters like O and Q.</p>
-    <p>Each slider changes several of the 40 numbers together. The network redraws each character on a 64 × 64 grid, and the browser traces the edges as it scales the letters up. The whole thing runs in your browser.</p>
+    <p>The neural network learned to describe each of the 56,443 fonts in <a href="https://erikbern.com/2016/01/21/analyzing-50k-fonts-using-deep-neural-networks.html">Erik Bernhardsson’s experiment</a> with just 40 numbers. One in ten letters and digits was set aside to test how well the network could draw missing characters from the other examples in the same font.</p>
+    <p>Try typing OQ in the preview. In some fonts, a small tail is all that distinguishes the Q from the O. The network can get almost every pixel right and still miss that tail. To give details like this more weight, the network also learns how pairs of letters differ within each font.</p>
+    <p>Each slider changes several of the 40 numbers at once. The network redraws each character on a 64 × 64 grid. Your browser sharpens the edges as it enlarges the letters.</p>
   </div>
 </div>
 <script src="{{ static }}model.js"></script>
