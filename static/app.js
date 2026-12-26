@@ -3,8 +3,14 @@ const control = selector => fontSpace.querySelector(selector);
 const sample = control("#sample"), editor = control("#text"), save = control("#save"), guides = control("#guides");
 const letters = control("#letters"), message = control("#status");
 const palette = [...fontSpace.querySelectorAll(".palette button")];
+const assetBase = document.currentScript.src || document.baseURI;
+const models = [
+  {input: control("#fitted-model"), catalog: studio, weights: model.weights, inline: "weights", channels: [6, 2, 6]},
+  {input: control("#transformer-model"), catalog: transformer, weights: model.transformerWeights,
+    inline: "transformer-weights", channels: [68, 33, 12]}
+];
 let active, swatch = palette[0], text = editor.value;
-let face, worker, ready = false, drawing = false, idle = false, timer;
+let face, selected, idle = false, timer;
 
 function glyph(field) {
   let left = 64, right = 0, top = 64, bottom = 0;
@@ -130,6 +136,7 @@ function preview(target = face) {
 
 function alphabet() {
   if (face.glyphs.size !== model.chars.length) return;
+  models[selected].last = face;
   [...letters.children].forEach((canvas, i) => paint(canvas, model.chars[i], face.glyphs, "#171815", "letter"));
   diagram(face.maps);
   letters.setAttribute("aria-busy", "false");
@@ -159,24 +166,27 @@ function diagram(maps) {
   paint(control("#drawn-q"), "Q", face.glyphs, "#fffefa", "letter");
 }
 
-// Only one request can be in flight. A slider move supersedes any queued alphabet work.
+// Each worker has at most one request in flight. Slider moves take priority over the alphabet.
 function draw() {
-  if (!ready || drawing) return;
+  const decoder = models[selected];
+  if (!decoder.worker || decoder.drawing) return;
   const target = face;
   let chars = previewChars().filter(c => !target.glyphs.has(c));
   if (!chars.length && idle) chars = [...model.chars].filter(c => !target.glyphs.has(c)).slice(0, 6);
   if (!chars.length) return;
-  drawing = true;
-  worker.onmessage = ({data}) => {
-    if (data.error) return failed(data.error);
-    drawing = false;
+  decoder.drawing = true;
+  decoder.worker.onmessage = ({data}) => {
+    decoder.drawing = false;
+    if (data.error) return failed(decoder, data.error);
+    if (decoder !== models[selected]) return;
     chars.forEach((c, i) => target.glyphs.set(c, glyph(data.result.subarray(i*4096, (i+1)*4096))));
     if (data.maps) target.maps = data.maps;
     if (save.disabled) preview(target);
     if (target === face && target.glyphs.size === model.chars.length) alphabet();
     draw();
   };
-  worker.postMessage({style: target.style, letters: chars.map(c => model.chars.indexOf(c)), inspect: chars.indexOf("Q")});
+  decoder.worker.postMessage({style: target.style, letters: chars.map(c => model.chars.indexOf(c)),
+    inspect: chars.indexOf("Q"), channels: decoder.channels});
 }
 
 const catalog = Object.keys(studio.fonts).sort((a, b) => a.localeCompare(b));
@@ -188,7 +198,7 @@ let editing = true;
 
 function named(name) {
   return {
-    name, vector: studio.fonts[name], family: name.replace(/( Bold)?( Italic)?$/, ""),
+    name, vectors: models.map(m => m.catalog.fonts[name]), family: name.replace(/( Bold)?( Italic)?$/, ""),
     bold: name.includes(" Bold"), italic: name.endsWith(" Italic"), serifs: studio.serifs.includes(name)
   };
 }
@@ -208,11 +218,13 @@ function fontHash(vector) {
 }
 
 function loadFont() {
-  const hash = location.hash.slice(1);
+  const shared = location.hash.match(/^#(t-)?([0-9A-Za-z]{80})$/);
+  selectModel(shared?.[1] ? 1 : 0);
   custom = null;
   endpoints = [null, named("Arial Black")];
   fraction.value = fraction.defaultValue;
-  if (!/^[0-9A-Za-z]{80}$/.test(hash)) return selectFont(named("Times New Roman"));
+  if (!shared) return selectFont(named("Times New Roman"));
+  const hash = shared[2];
 
   const vector = hash.match(/../g).map(([a, b]) => {
     const steps = base62.indexOf(a) * 62 + base62.indexOf(b) - midpoint;
@@ -220,52 +232,54 @@ function loadFont() {
     return Math.sign(steps) * (x <= 1250 ? x / 1000 : 1.25 + (x - 1250) / 200);
   });
 
-  // The link holds only coordinates. Borrow the nearest face's feature settings.
+  // A shared vector has no coordinates in the other model. Use the closest named face there.
   let closest, distance = Infinity;
   for (const name of catalog) {
-    const d = studio.fonts[name].reduce((sum, v, i) => sum + (v - vector[i]) ** 2, 0);
+    const d = models[selected].catalog.fonts[name].reduce((sum, v, i) => sum + (v - vector[i]) ** 2, 0);
     if (d < distance) {
       closest = name;
       distance = d;
     }
   }
   const font = named(closest);
-  if (fontHash(font.vector) === hash) return selectFont(font);
-  custom = {...font, name: "Shared font", family: null, vector};
+  if (fontHash(font.vectors[selected]) === hash) return selectFont(font);
+  font.vectors[selected] = vector;
+  custom = {...font, name: "Shared font", family: null, sharedModel: selected, closest};
   selectFont(custom);
 }
 
-function styledVector() {
+function styledVector(index) {
+  const data = models[index].catalog;
   const {bold, italic, serifs} = settings;
   const family = base.family;
   const variant = family + (bold ? " Bold" : "") + (italic ? " Italic" : "");
-  let vector = family && studio.fonts[variant];
+  let vector = family && data.fonts[variant];
   if (!vector) {
-    const regular = studio.fonts[family];
-    const heavy = studio.fonts[family + " Bold"], slanted = studio.fonts[family + " Italic"];
-    vector = base.vector.map((v, i) => {
-      const weight = regular && heavy ? heavy[i] - regular[i] : studio.bold[i];
-      const tilt = regular && slanted ? slanted[i] - regular[i] : studio.italic[i];
+    const regular = data.fonts[family];
+    const heavy = data.fonts[family + " Bold"], slanted = data.fonts[family + " Italic"];
+    vector = base.vectors[index].map((v, i) => {
+      const weight = regular && heavy ? heavy[i] - regular[i] : data.bold[i];
+      const tilt = regular && slanted ? slanted[i] - regular[i] : data.italic[i];
       return v + (bold - base.bold) * weight + (italic - base.italic) * tilt;
     });
   }
-  return vector.map((v, i) => v + (base.serifs - serifs) * studio.sans[i]);
+  return vector.map((v, i) => v + (base.serifs - serifs) * data.sans[i]);
 }
 
 function hasChanges() {
-  return features.some(key => settings[key] !== base[key]) || offsets.some(x => Math.abs(x) > .00001);
+  return features.some(key => settings[key] !== base[key]) || offsets[selected].some(x => Math.abs(x) > .00001);
 }
 
 function currentFont() {
-  const vector = styledVector().map((v, i) => v + offsets[i]);
-  return {...settings, vector, name: base.name + (hasChanges() ? " · edited" : "")};
+  const vectors = models.map((_, j) => styledVector(j).map((v, i) => v + offsets[j][i]));
+  return {...settings, vectors, name: base.name + (hasChanges() ? " · edited" : "")};
 }
 
 function blend() {
   const a = endpoints[0] ?? currentFont(), b = endpoints[1] ?? currentFont();
   const t = fraction.valueAsNumber / 100;
-  const vector = a.vector.map((v, i) => (1 - t) * v + t * b.vector[i]);
-  return {...(t < .5 ? a : b), name: "Custom blend", family: null, vector};
+  const vectors = a.vectors.map((av, j) => av.map((v, i) => (1 - t) * v + t * b.vectors[j][i]));
+  return {...(t < .5 ? a : b), name: "Custom blend", family: null, vectors};
 }
 
 function searchBox(node, options, selected, pick) {
@@ -369,7 +383,7 @@ const dimensions = Array.from({length: 40}, (_, i) => {
   input.step = ".001";
   input.setAttribute("aria-label", "Dimension " + (i + 1));
   input.oninput = () => {
-    offsets[i] = input.valueAsNumber - styledVector()[i];
+    offsets[selected][i] = input.valueAsNumber - styledVector(selected)[i];
     renderStyle();
   };
   control("#dimensions").append(input);
@@ -378,15 +392,20 @@ const dimensions = Array.from({length: 40}, (_, i) => {
 
 function selectFont(font) {
   base = font;
-  settings = {bold: base.bold, italic: base.italic, serifs: base.serifs};
-  offsets = Array(40).fill(0);
+  offsets = models.map(() => Array(40).fill(0));
+  resetSettings();
   editName();
   changeMode(true);
 }
 
+function resetSettings() {
+  settings = {bold: base.bold, italic: base.italic, serifs: base.serifs};
+}
+
 function renderStyle() {
-  const anchor = editing ? base.vector : (endpoints[0] ?? currentFont()).vector;
-  const {name, vector} = editing ? currentFont() : blend();
+  const anchor = (editing ? base : endpoints[0] ?? currentFont()).vectors[selected];
+  const {name, vectors} = editing ? currentFont() : blend();
+  const vector = vectors[selected];
   if (editing) {
     for (const key of features) control("#" + key).setAttribute("aria-pressed", settings[key]);
     control("#reset").disabled = !hasChanges();
@@ -409,15 +428,23 @@ function renderStyle() {
     input.style.setProperty("--origin", (50 + original * 50 / radius) + "%");
   });
   active = name;
+  clearTimeout(timer);
+  const hash = (selected ? "#t-" : "#") + fontHash(vector);
+  const last = models[selected].last;
+  if (last && vector.every((v, i) => v === last.style[i])) {
+    face = last;
+    preview();
+    alphabet();
+    if (location.hash !== hash) history.replaceState(history.state, "", hash);
+    return;
+  }
   face = {style: vector, glyphs: new Map()};
   save.disabled = true;
   letters.setAttribute("aria-busy", "true");
   idle = false;
-  clearTimeout(timer);
   timer = setTimeout(() => {
     idle = true;
     draw();
-    const hash = "#" + fontHash(vector);
     if (location.hash !== hash) history.replaceState(history.state, "", hash);
   }, 120);
   draw();
@@ -427,12 +454,14 @@ function changeMode(edit) {
   editing = edit;
   for (const mode of ["edit", "blend"]) {
     const tab = control("#" + mode);
-    const selected = (mode === "edit") === edit;
-    tab.setAttribute("aria-selected", selected);
-    tab.tabIndex = selected ? 0 : -1;
-    control("#" + tab.getAttribute("aria-controls")).hidden = !selected;
+    const current = (mode === "edit") === edit;
+    tab.setAttribute("aria-selected", current);
+    tab.tabIndex = current ? 0 : -1;
+    control("#" + tab.getAttribute("aria-controls")).hidden = !current;
   }
-  control("#descriptor").textContent = edit ? "Gray marks show the starting values." : "The sliders follow the blend.";
+  let description = edit ? "Gray marks show the starting values." : "The sliders follow the blend.";
+  if (edit && base.closest && base.sharedModel !== selected) description = "Using the closest named font, " + base.closest + ".";
+  control("#descriptor").textContent = description;
   if (!edit) mixInputs.forEach(sync => sync());
   renderStyle();
 }
@@ -458,7 +487,16 @@ control("#use-blend").onclick = () => {
   selectFont(custom);
   control("#edit").focus();
 };
-control("#reset").onclick = () => selectFont(base);
+control("#reset").onclick = () => {
+  resetSettings();
+  offsets[selected].fill(0);
+  renderStyle();
+};
+
+models.forEach(({input}, i) => input.onchange = () => {
+  selectModel(i);
+  changeMode(editing);
+});
 
 for (const c of model.chars) {
   const canvas = document.createElement("canvas");
@@ -522,37 +560,56 @@ function decode(encoded) {
   return bytes.buffer;
 }
 
-function failed(error) {
-  ready = false;
-  message.hidden = false;
-  message.textContent = "Couldn’t load the model. Try the offline file or a recent browser with WebAssembly SIMD.";
+function failed(decoder, error) {
+  decoder.worker?.terminate();
+  decoder.worker = null;
+  decoder.loading = false;
+  decoder.drawing = false;
   console.error(error);
+  if (decoder !== models[selected]) return;
+  message.hidden = false;
+  message.textContent = "Couldn’t load this model. Switch models or reload the page to retry.";
 }
 
-async function start() {
-  const base = document.currentScript.src || document.baseURI;
-  const embedded = document.getElementById("weights");
+function selectModel(index) {
+  selected = index;
+  const decoder = models[index];
+  decoder.input.checked = true;
+  if (decoder.worker) return;
+  sample.getContext("2d").clearRect(0, 0, sample.width, sample.height);
+  message.hidden = false;
+  message.textContent = "Loading the font model…";
+  if (!decoder.loading) {
+    decoder.loading = true;
+    start(decoder).catch(error => failed(decoder, error));
+  }
+}
+
+async function start(decoder) {
+  const embedded = document.getElementById(decoder.inline);
   let weights;
   if (embedded) {
     weights = decode(embedded.textContent);
   } else {
-    const response = await fetch(new URL(model.weights, base));
+    const response = await fetch(new URL(decoder.weights, assetBase));
     if (!response.ok) throw Error("Model download failed");
     weights = await response.arrayBuffer();
   }
   const script = document.getElementById("worker");
+  let worker;
   if (script) {
     const js = URL.createObjectURL(new Blob([script.textContent], {type: "text/javascript"}));
     worker = new Worker(js);
     URL.revokeObjectURL(js);
   } else {
-    worker = new Worker(new URL("worker.js?v=2", base));
+    worker = new Worker(new URL("worker.js?v=3", assetBase));
   }
-  worker.onerror = failed;
+  worker.onerror = error => failed(decoder, error);
   worker.onmessage = ({data}) => {
-    if (data.error) return failed(data.error);
-    ready = true;
-    draw();
+    if (data.error) return failed(decoder, data.error);
+    decoder.worker = worker;
+    decoder.loading = false;
+    if (decoder === models[selected]) draw();
   };
   worker.postMessage({wasm: decode(wasm), weights, layers: model.layers}, [weights]);
 }
@@ -563,4 +620,3 @@ new ResizeObserver(() => {
   preview();
   alphabet();
 }).observe(sample);
-start().catch(failed);

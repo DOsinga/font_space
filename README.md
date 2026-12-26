@@ -1,12 +1,12 @@
 # Font Space
 
-A neural network trained on 56,443 fonts draws letters in your browser. Each font is represented by 40 numbers. The editor lets you adjust the numbers individually, change features such as serifs, or blend two fonts.
+Two neural networks trained on 56,443 fonts draw letters in your browser. Each represents a font with 40 numbers. The editor lets you compare the models, adjust individual numbers, change features such as serifs, or blend two fonts.
 
 The [eight-letter transformer experiment](benchmarks/encoder.md) learns to infer those 40 numbers from a few labeled characters. It compares two sets of letters from the same font, tests an adversary that tries to identify the references, and measures how well the resulting vectors reproduce unseen characters.
 
 ## Try it locally
 
-The trained browser model is included. All you need to build the demo is Python 3 and its standard library.
+Both trained decoders are included. All you need to build the demo is Python 3 and its standard library.
 
 ```sh
 git clone https://github.com/DOsinga/font_space.git
@@ -14,39 +14,44 @@ cd font_space
 python3 build_web.py
 ```
 
-Open `runs/browser/font-space.html` in a browser with WebAssembly SIMD and Web Workers. To host it yourself, unzip `runs/browser/font-space-site.zip` into a static web directory. Keep `index.html` and the matching `.bin` file together.
+Open `runs/browser/font-space.html` in a browser with WebAssembly SIMD and Web Workers. To host it yourself, unzip `runs/browser/font-space-site.zip` into a static web directory. Keep `index.html` and both `.bin` files together.
 
 ## Experiments
 
 This repository contains the font completion experiments, browser demos and a reproduction of Erik Bernhardsson’s 50,000-font experiment. The [benchmark notes](benchmarks/README.md) cover the full training runs, paired-letter loss, FiLM and tests on unfamiliar fonts. The [signed-distance experiment](benchmarks/distance.md) compares learning letter contours with sharpening the pixel model at render time.
 
-This is an independent Git repository inside `djangosite/projects/font_space`. Django discovers `font_space.html` and serves the project at `/projects/font_space`. Its assets in `static/` include the 40-dimensional browser model. The site needs no PyTorch installation or training data. The training scripts and standalone exports also work outside Django.
+This is an independent Git repository inside `djangosite/projects/font_space`. Django discovers `font_space.html` and serves the project at `/projects/font_space`. Its assets in `static/` include both decoders and the named font catalogs. The site needs no PyTorch installation or training data. The training scripts and standalone exports also work outside Django.
 
 Keep training output in `runs/`. The checkpoints, datasets and standalone bundles stay local. Run `python -m unittest` in the project environment to check the training split and model initialization without downloading any fonts.
 
 ## Font Space in the browser
 
-Edit the shared project content in `font_space.html` and the JavaScript and CSS in `static/`. Django supplies the normal douwe.com page layout. The offline and static builds wrap the same content in `web/standalone.html`. The browser fetches 7.51 MB of weights once per page load, subject to caching. The filename changes when the weights change.
+Edit the shared project content in `font_space.html` and the JavaScript and CSS in `static/`. Django supplies the normal douwe.com page layout. The offline and static builds wrap the same content in `web/standalone.html`. Each decoder uses 7.51 MB of weights. The hosted demo fetches each model on first use. The single-file version embeds both.
+
+**Fitted** starts with a vector optimized for each named face using all 62 glyphs. **Transformer** uses the encoder and decoder trained jointly for 16 rounds. The encoder computed the catalog vectors in advance from `AHOagns2`. Both decoders draw all 62 characters. The catalog favors Fitted because it retained faces that Fitted reproduced well. See the [eight-example benchmark](benchmarks/encoder.md) for a comparison with equal inputs.
+
+Switching models keeps the selected face, features, blend endpoints and percentage. Each model gets its own slider edits because the two coordinate systems are independent.
 
 Type up to 32 letters, digits or spaces. The model draws bitmaps and estimates spacing from their ink bounds. It can leave gaps in thin strokes.
 
 - **Edit font** starts with a searchable collection of 165 faces. Each of the 40 sliders controls one coordinate. The gray marks show the starting positions. Bold, Italic and Serifs change multiple coordinates while keeping your manual adjustments. Reset returns to the starting font.
 - **Blend fonts** interpolates between two sets of coordinates, initially the current edit and Arial Black. Choose **Edit this blend** to keep the result as the starting point for further edits.
 
-Copy the page address to share the displayed font. The fragment after `#` stores the 40 coordinates as two base-62 characters each. Each step is 0.001 within the usual slider range (±1.25) and 0.005 beyond it. A shared blend opens in the editor. The blend settings, preview text and colors stay out of the link.
+Copy the page address to share the displayed font. Fitted keeps the original 80-character fragment. Transformer adds `t-` after `#`. Each coordinate uses two base-62 characters, with steps of 0.001 within the usual slider range (±1.25) and 0.005 beyond it. A shared blend opens in the editor. The link only stores the displayed vector. Switching models after opening a custom link uses the closest named font in the other model.
 
 For debugging, add `?debug=1` before the `#` in the URL to show Save PNG below the character set. It exports the words on the selected background at 2400 × 1000 pixels.
 
-This version runs the full 40-dimensional paired model. Each output channel has its own scale for 8-bit storage. A worker expands the weights to floats and evaluates the decoder using WebAssembly SIMD. It prioritizes the preview over the rest of the alphabet. The renderer interpolates the 64 × 64 predictions and uses the local slope to sharpen outlines. No text is sent to a server.
+Each output channel has its own scale for 8-bit storage. A worker expands the weights to floats and evaluates the decoder using WebAssembly SIMD. It prioritizes the preview over the rest of the alphabet. The renderer interpolates the 64 × 64 predictions and uses the local slope to sharpen outlines. No text is sent to a server.
 
 ### Rebuild the named font catalog
 
-Bernhardsson’s dataset contains glyph images without font names. The editor uses a separate catalog fitted to named fonts while keeping the trained decoder fixed. The browser receives names, style vectors and feature directions. No original font files are included.
+Bernhardsson’s dataset contains glyph images without font names. Each model has its own catalog for the same set of named fonts. The browser receives names, style vectors and feature directions. No original font files are included.
 
-The included catalog was built from fonts installed on macOS and the Google Fonts archive used in the experiments. To rebuild it from the paired checkpoint, run
+The catalogs were built from fonts installed on macOS and the Google Fonts archive used in the experiments. Rebuild Fitted first. Transformer uses the same list of names.
 
 ```sh
 python export_catalog.py --archive /path/to/google-fonts.zip
+python export_catalog.py --checkpoint runs/encoder40/joint/model.pt --archive /path/to/google-fonts.zip --device cpu
 python build_web.py
 ```
 
@@ -56,7 +61,7 @@ The editor uses matching bold and italic faces where available and otherwise est
 
 ### Export a new browser model
 
-Use the [paired model and dataset](benchmarks/README.md) with the project environment active. Put LLVM Clang with the WebAssembly target and `wasm-ld` on your path. From the repository root run
+Use the [paired checkpoint](benchmarks/README.md) and [joint transformer checkpoint](benchmarks/encoder.md#reproduce) with the project environment active. Put LLVM Clang with the WebAssembly target and `wasm-ld` on your path. From the repository root run
 
 ```sh
 mkdir -p runs
@@ -69,7 +74,7 @@ python -m http.server 8080 --bind 127.0.0.1 --directory runs/browser
 
 Add `--project` to `python export_web.py` to refresh `static/model.js` and the matching weights for Django. Visit [the local page](http://127.0.0.1:8080/) to try the separate static version. The offline file also works without the server. All editions require a browser with WebAssembly SIMD and Web Workers.
 
-With Google Chrome and the optional Python package `playwright` installed, run `python -m unittest -v test_web` after exporting. On this Mac, the offline browser model and PyTorch produced 99.32% mean ink-mask overlap across all 62 characters in eight named faces. This measures the fidelity of the export. For overlap with the original fonts, see the [held-out tests](benchmarks/README.md).
+With Google Chrome and the optional Python package `playwright` installed, run `python -m unittest -v test_web` after exporting. Across all 62 characters in eight named faces, the browser output and PyTorch averaged 99.32% ink-mask overlap for Fitted and 99.69% for Transformer. This measures the fidelity of the export. For overlap with the original fonts, see the [held-out tests](benchmarks/README.md).
 
 ## Eight-reference model
 

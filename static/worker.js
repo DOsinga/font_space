@@ -50,7 +50,8 @@ self.onmessage = async ({data}) => {
       result.set(new Float32Array(net.memory.buffer, ptr, 4096), i * 4096);
       if (i === data.inspect) {
         // These channels respond to strokes in Q. The next prediction reuses the grids.
-        maps = [featureMap(8, 96, 6), featureMap(16, 48, 2), featureMap(32, 16, 6)];
+        const [a, b, c] = data.channels;
+        maps = [featureMap(8, 96, a), featureMap(16, 48, b), featureMap(32, 16, c)];
       }
     });
     self.postMessage({result, maps}, [result.buffer]);

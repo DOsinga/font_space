@@ -1,4 +1,4 @@
-"""Fit the browser's named faces to the trained 40-dimensional decoder."""
+"""Fit the browser's named faces or encode them from eight reference glyphs."""
 import argparse
 import io
 import json
@@ -12,7 +12,9 @@ from fontTools.ttLib import TTFont
 
 from benchmarks.unseen import CHARS, render
 from compare_original import load
+from encoder import FontEncoder
 from paired import GlyphDecoder
+from score_encoder import REFS, encode, references
 from score_paired import fit_styles
 from train import select_device
 
@@ -85,11 +87,20 @@ def google_faces(path):
                 yield family + (" Italic" if italic else ""), raw, axes
 
 
-def sans_direction(net, center, faces, pairs):
-    refs = [CHARS.index(c) for c in "HEOMINQRGWATFaghtypnmseuoi02"]
-    pairs = [(a + s, b + s) for s in ("", " Italic") for a, b in pairs if a + s in faces and b + s in faces]
+def delta(fonts, pairs):
+    return [mean(fonts[b][i] - fonts[a][i] for a, b in pairs) for i in range(40)]
+
+
+def serif_pairs(faces, families):
+    pairs = [(a + s, b + s) for s in ("", " Italic") for a, b in families
+             if a + s in faces and b + s in faces]
     if not pairs:
         raise ValueError("No matching serif and sans-serif faces for calibration")
+    return pairs
+
+
+def sans_direction(net, center, faces, pairs):
+    refs = [CHARS.index(c) for c in "HEOMINQRGWATFaghtypnmseuoi02"]
     names = [name for pair in pairs for name in pair]
     fitted = {}
     for start in range(0, len(names), 24):
@@ -128,36 +139,52 @@ def main():
     parser.add_argument("--checkpoint", type=Path, default=Path("runs/paired-film/pairs/model.pt"))
     parser.add_argument("--font-dir", type=Path, default=Path("/System/Library/Fonts"))
     parser.add_argument("--archive", type=Path, help="Google Fonts ZIP from the training experiments")
-    parser.add_argument("--output", type=Path, default=Path("static/catalog.js"))
+    parser.add_argument("--output", type=Path, help="Defaults to static/catalog.js or static/transformer.js")
     parser.add_argument("--device", default="auto")
     args = parser.parse_args()
     torch.set_num_threads(5)
     device = select_device(args.device)
     checkpoint = load(args.checkpoint)
-    net = GlyphDecoder(checkpoint).to(device).eval().requires_grad_(False)
-    center = checkpoint["styles"].mean(0).to(device)
+    joint = "joint_decoder" in checkpoint
+    fitted_catalog = Path("static/catalog.js")
+    output = args.output or (Path("static/transformer.js") if joint else fitted_catalog)
     faces = dict(local_faces(args.font_dir))
     if "Times New Roman" not in faces or "Arial Black" not in faces:
         parser.error("--font-dir must contain the initial faces Times New Roman and Arial Black")
+    calibration = faces
+    families = [("Times New Roman", "Arial"), ("Georgia", "Verdana")]
     if args.archive:
         calibration = {}
+        families = PAIRS
         for name, raw, axes in google_faces(args.archive):
             faces[name] = render(raw, variations=axes)
             # The serif control was calibrated at the fonts' default weights, before fitting regular faces.
-            calibration[name] = render(raw) if axes else faces[name]
-        sans = sans_direction(net, center, calibration, PAIRS)
+            if not joint:
+                calibration[name] = render(raw) if axes else faces[name]
+
+    if joint:
+        catalog = json.loads(fitted_catalog.read_text().split("=", 1)[1].strip().removesuffix(";"))
+        names = catalog["fonts"].keys()
+        if missing := names - faces.keys():
+            parser.error("Missing fonts from the fitted catalog: " + ", ".join(sorted(missing)))
+        net = FontEncoder().to(device).eval()
+        net.load_state_dict(checkpoint["encoder"])
+        glyphs = torch.stack([faces[n] for n in names])
+        vectors = encode(net, references(glyphs, REFS), device)
+        fonts = {n: [round(x, 6) for x in v] for n, v in zip(names, vectors.tolist())}
+        sans = delta(fonts, serif_pairs(fonts, families))
     else:
-        sans = sans_direction(net, center, faces, [("Times New Roman", "Arial"), ("Georgia", "Verdana")])
-    fonts = fit_catalog(net, center, faces)
+        net = GlyphDecoder(checkpoint).to(device).eval().requires_grad_(False)
+        center = checkpoint["styles"].mean(0).to(device)
+        sans = sans_direction(net, center, calibration, serif_pairs(calibration, families))
+        fonts = fit_catalog(net, center, faces)
     serifs = [name for name in fonts if name.removesuffix(" Italic").removesuffix(" Bold") in SERIFS]
-
-    def delta(suffix):
-        pairs = [(a, a + suffix) for a in fonts if a + suffix in fonts]
-        return [mean(fonts[b][i] - fonts[a][i] for a, b in pairs) for i in range(40)]
-
-    catalog = dict(fonts=fonts, serifs=serifs, sans=sans, italic=delta(" Italic"), bold=delta(" Bold"))
-    args.output.write_text("const studio = " + json.dumps(catalog, separators=(",", ":"), allow_nan=False) + ";\n")
-    print(f"Fitted {len(faces)} faces, kept {len(fonts)} in {args.output}")
+    catalog = dict(fonts=fonts, serifs=serifs, sans=sans)
+    for suffix in ("Italic", "Bold"):
+        catalog[suffix.lower()] = delta(fonts, [(a, f"{a} {suffix}") for a in fonts if f"{a} {suffix}" in fonts])
+    variable = "transformer" if joint else "studio"
+    output.write_text(f"const {variable} = " + json.dumps(catalog, separators=(",", ":"), allow_nan=False) + ";\n")
+    print(f"Wrote {len(fonts)} faces to {output}")
 
 
 if __name__ == "__main__":

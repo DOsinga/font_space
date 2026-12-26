@@ -1,13 +1,13 @@
 <script type="text/markdown" id="info">
 name: Font Space
 description: >
-  A neural network trained on 56,443 fonts represents each font with 40 numbers.
-  The browser draws letters from these values, which can be adjusted individually or blended between two fonts.
+  Two models trained on 56,443 fonts draw letters from 40 numbers per typeface.
+  The sliders adjust individual values or blend two fonts.
 type: ai
 github: font_space
 </script>
 
-<link rel="stylesheet" href="{{ static }}style.css?v=4">
+<link rel="stylesheet" href="{{ static }}style.css?v=5">
 <div id="font-space">
   <div class="explorer">
     <div class="specimen" role="group" aria-label="Type preview">
@@ -32,9 +32,16 @@ github: font_space
       <div id="status" role="status">Loading the font model…</div>
       <noscript>Turn on JavaScript to draw letters in your browser.</noscript>
     </div>
-    <div class="modes" role="tablist" aria-label="Font controls">
-      <button id="edit" type="button" role="tab" aria-selected="true" aria-controls="editing">Edit font</button>
-      <button id="blend" type="button" role="tab" aria-selected="false" aria-controls="mixing" tabindex="-1">Blend fonts</button>
+    <div class="controls">
+      <div class="modes" role="tablist" aria-label="Font controls">
+        <button id="edit" type="button" role="tab" aria-selected="true" aria-controls="editing">Edit font</button>
+        <button id="blend" type="button" role="tab" aria-selected="false" aria-controls="mixing" tabindex="-1">Blend fonts</button>
+      </div>
+      <div class="models" role="radiogroup" aria-labelledby="model-label">
+        <span id="model-label">Model</span>
+        <label><input type="radio" name="font-model" id="fitted-model" checked><span>Fitted <small>62 examples</small></span></label>
+        <label><input type="radio" name="font-model" id="transformer-model"><span>Transformer <small>8 examples</small></span></label>
+      </div>
     </div>
     <div id="editing" role="tabpanel" aria-labelledby="edit">
       <div class="face-picker" data-label="Starting font" id="start-face"></div>
@@ -72,13 +79,14 @@ github: font_space
   <div class="explanation">
     <h2>How it works</h2>
     <p>Font Space is a modern version of <a href="https://erikbern.com/2016/01/21/analyzing-50k-fonts-using-deep-neural-networks.html">Erik Bernhardsson’s 2016 experiment</a>. His idea was to train a single neural network to draw the letters and digits of 56,443 fonts, with just 40 numbers to tell one font from another.</p>
-    <p>Each font starts with 40 random numbers. During training, each drawing is compared with the original. The errors guide adjustments to both the network and the font’s numbers. All 62 characters in a font share those numbers, so what the network learns from the curve of an O can help it draw a Q it has never seen in that font.</p>
-    <p>Bernhardsson’s dataset contains the drawings without the font names. For each font in the search box, the network was kept fixed while a new set of 40 numbers was fitted to its letters and digits.</p>
-    <p>Each slider controls one number. A 50–50 blend averages the two sets of numbers before the network draws the letters. Bold and Italic use the matching face when available. The Serifs button applies the average difference between related serif and sans-serif fonts. The page address stores all 40 values, so you can copy it to share a font.</p>
+    <p>The two models differ in how they find those 40 numbers. Bernhardsson’s dataset contains drawings without font names, so the fonts in the search box come from a separate collection. The selection favors the Fitted model because only fonts it reproduced well were kept.</p>
+    <p><strong>Fitted</strong> starts each training font with 40 random numbers. Each time the network draws a character, the errors guide changes to both the network and the numbers. For each named font in the editor, the trained network was held fixed while a new set of numbers was adjusted to match all 62 letters and digits.</p>
+    <p><strong>Transformer</strong> looks at eight characters together and estimates the 40 numbers in one pass. During training, two different samples from the same font had to give similar numbers, and each set of numbers had to predict other characters from that font. The transformer and the network that draws the letters trained together. The eight examples used for each named font were <strong>A H O a g n s 2</strong>.</p>
+    <p>Switching models keeps the same font and blend. Each model has its own sliders because the two networks learned different meanings for the numbers. A 50–50 blend averages two sets of numbers. Bold and Italic use the matching face when available. Serifs uses the average difference between related serif and sans-serif fonts. The page address stores the selected model and its 40 values.</p>
 
     <h3>Drawing a Q</h3>
     <p>In Bernhardsson’s network, each of the 4,096 output pixels had its own set of weights. Font Space builds on a suggestion at the end of his post and uses convolutional layers that share weights across the image.</p>
-    <p>The network first combines the character and the font’s numbers into an 8 × 8 grid. Each cell and its eight neighbors determine a 2 × 2 block on the next grid, using the same rules everywhere. Three passes bring the image to 64 × 64 pixels.</p>
+    <p>Both models use the same decoder architecture with different weights. The decoder combines the character and the font’s numbers into an 8 × 8 grid. Three rounds of convolution and upsampling double the width and height each time, producing a 64 × 64 image.</p>
 
     <figure class="architecture">
       <div class="stages">
@@ -92,11 +100,12 @@ github: font_space
       <figcaption>A Q in the selected font. Each blue grid shows one feature map, a single value from each cell. Darker squares mean higher values. The browser sharpens the edges as it enlarges the final image.</figcaption>
     </figure>
 
-    <p>A network that draws an O in place of a Q still gets most pixels right. Subtract the O from the Q and much of what remains is the tail. During training, the network also has to reproduce that difference. In a test of 4,524 Qs with tails, adding this check reduced the number of missed tails from 1,070 to 545. It also made the network more likely to add a tail where none belonged.</p>
+    <p>A network that draws an O in place of a Q still gets most pixels right. Subtract the O from the Q and much of what remains is the tail. During training, the Fitted model also had to reproduce that difference. In a test of 4,524 Qs with tails, adding this check reduced the number of missed tails from 1,070 to 545. It also made the network more likely to add a tail where none belonged.</p>
 
     <h3>Comparing the models</h3>
-    <p>Both models were <a href="https://github.com/DOsinga/font_space/blob/dmo/font-completion/benchmarks/README.md">tested on the same 349,947 characters</a> withheld from training. They had seen other letters from the same fonts. When the prediction and the original are laid on top of each other, the score is the fraction of the combined ink they share. The average was 58.2% for Bernhardsson’s published model and 64.6% for Font Space.</p>
-    <p>Bernhardsson reported weeks of training in 2016. A decade later, this model trained in about 27 minutes on a MacBook with an M5 Max chip. The trained network fits in a 7.5 MB download and runs in the browser.</p>
+    <p>Lay a predicted letter over the original and measure the fraction of their combined ink that overlaps. On <a href="https://github.com/DOsinga/font_space/blob/dmo/font-completion/benchmarks/README.md">349,947 withheld characters</a> from familiar fonts, Bernhardsson’s published model averaged 58.2% and Fitted averaged 64.6%. Both used about 56 examples per font. Transformer averaged 58.0% with eight examples.</p>
+    <p>In a <a href="https://github.com/DOsinga/font_space/blob/dmo/font-completion/benchmarks/encoder.md">separate test on 49 unfamiliar fonts</a>, both models saw the same eight randomly chosen characters per font. Over five trials, Fitted averaged 31.7% ink overlap and Transformer averaged 33.8%.</p>
+    <p>Bernhardsson reported weeks of training in 2016. On a MacBook with an M5 Max chip, Fitted trained in about 27 minutes and Transformer in about 5½ minutes. The 40 numbers for each named font were computed in advance. The browser loads a 7.5 MB decoder the first time you select each model and draws the letters locally.</p>
   </div>
 
   <template id="picker">
@@ -106,6 +115,7 @@ github: font_space
     <div class="face-menu" role="listbox" hidden></div>
   </template>
 </div>
-<script src="{{ static }}model.js?v=2"></script>
+<script src="{{ static }}model.js?v=3"></script>
 <script src="{{ static }}catalog.js"></script>
-<script src="{{ static }}app.js?v=4"></script>
+<script src="{{ static }}transformer.js"></script>
+<script src="{{ static }}app.js?v=5"></script>

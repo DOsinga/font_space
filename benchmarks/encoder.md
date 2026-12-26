@@ -53,7 +53,7 @@ The reconstruction objective combines binary cross-entropy and Dice loss. A symm
 
 - **Direct** learns through the frozen 40-dimensional decoder used by the site. No training font vector is supplied as a target. After eight rounds, the encoder trains for three more rounds at a lower learning rate.
 - **Adversarial** starts at the same eight-round checkpoint and sees the same three rounds. A classifier tries to recover the eight character identities from the vector. The encoder receives the [reversed gradient](https://jmlr.org/papers/v17/15-239.html) with weight 0.15. The direct control trains the same classifier with zero gradient into the encoder.
-- **Joint** trains both the encoder and a fresh decoder from scratch for 16 rounds. The coordinate system is independent. Only the direct and adversarial encoders can supply values to the existing website decoder.
+- **Joint** trains both the encoder and a fresh decoder from scratch for 16 rounds. This is the editor’s **Transformer** option. Its coordinate system is independent of the **Fitted** decoder used by the direct and adversarial encoders.
 - **Joint continuations** start from that same checkpoint and update both networks for three more rounds, with and without the adversarial gradient.
 - **Flow** uses the direct encoder. A conditional U-Net learns a correction from Gaussian noise around the direct prediction to the real glyph. Training uses 384,000 targets, six or seven per font, from a separate shuffle. Sampling uses eight Euler steps and a fixed random seed. This tests one flow refinement recipe.
 
